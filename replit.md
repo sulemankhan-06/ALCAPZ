@@ -113,7 +113,13 @@ Captionize AI is a modern web application that generates captions and subtitles 
 
 ## Changelog
 
-- July 04, 2025. Initial setup
+- July 27, 2025: Updated codebase with enhanced features
+  - Added multiple transcription support for file uploads
+  - Implemented fallback system for YouTube downloads (yt-dlp → RapidAPI)
+  - Enhanced UI with tabs for different input methods
+  - Added video playback support with caption preview
+  - Multiple output formats (SRT, VTT)
+- July 04, 2025: Initial setup
 
 ## User Preferences
 
