@@ -1,0 +1,29 @@
+YT-DLP fails due to some cookies error occasionally. I want you to implement an alternative for YouTube based URLs. This will work as follows:
+
+- For YouTube URLs only, attempt to download the video from YT-DLP
+- If downloading fails, attempt to download the video from the external API that I'm detailing below.
+- If download fails from both ends, show error that try again later.
+- For URLs of other sites, just use YT-DLP normally as already done.
+
+The external API that we will use as alternative is at base URL: youtube-video-mp3-downloader-api.p.rapid-api.com. You have to request the `/download` endpoint with path parameter `url`  set to the URL of YouTube video.
+
+The following headers are to be passed:
+
+x-rapidapi-host: youtube-video-mp3-downloader-api.p.rapid-api.com
+x-rapidapi-key: value of RAPID_API_KEY environment variable
+
+On 200 OK status code, this endpoint will return the JSON data. The only useful key to us is the "medias" key in this data. It is an array of objects. Each object contains the following keys that are useful to us (other keys are also present but not useful):
+
+- `type` - audio or video
+- `url` - the download URL
+- `ext` - the file extension
+
+You have to download file from its URL that has type set to `audio`. Try to find file with `ext` set to `m4a` but if you cannot, just download any extension file. Then use the already defined functions to send this file's data to AssemblyAI API and get transcription back.
+
+Note:
+
+- Only use the external API when previous implementation of YT-DLP downloading logic is not working. First priority is to use YT-DLP.
+- In the progress bar on processing component, show the message "downloading video" and if it fails from YT-DLP show message that "attempting download from external API"
+- For URLs other than YouTube, you must only use YT-DLP and not resort to external API.
+- YT-DLP implementation is already present. Try to make minimal changes in it.
+- If both yt-dlp and external API fails, show an error message to try again later.

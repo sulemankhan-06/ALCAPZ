@@ -1,0 +1,120 @@
+# Captionize AI - Replit Configuration
+
+## Overview
+
+Captionize AI is a modern web application that generates captions and subtitles for videos using artificial intelligence. The application supports both URL-based video processing (YouTube, Vimeo, etc.) and direct file uploads. It extracts audio from videos, transcribes the content using AssemblyAI, and provides downloadable caption files in SRT and VTT formats.
+
+## System Architecture
+
+### Frontend Architecture
+- **Framework**: React with TypeScript
+- **Build Tool**: Vite for fast development and optimized builds
+- **Styling**: Tailwind CSS with custom theme configuration
+- **UI Components**: Radix UI primitives with custom shadcn/ui components
+- **State Management**: React hooks and TanStack Query for server state
+- **Routing**: Wouter for lightweight client-side routing
+- **Form Handling**: React Hook Form with Zod validation
+
+### Backend Architecture
+- **Runtime**: Node.js with Express.js server
+- **Language**: TypeScript with ES modules
+- **Database**: PostgreSQL with Drizzle ORM
+- **File Storage**: Local file system with multer for uploads
+- **External Services**: AssemblyAI for transcription, RapidAPI for video downloads
+
+## Key Components
+
+### Core Services
+1. **Video Processing Service** (`server/services/ytDlp.ts`)
+   - Primary: yt-dlp for video/audio extraction
+   - Fallback: YouTube-specific RapidAPI service for reliability
+   - Handles both URL-based and file upload processing
+
+2. **Transcription Service** (`server/services/assemblyAi.ts`)
+   - AssemblyAI integration for high-accuracy speech-to-text
+   - Supports multiple output formats (SRT, VTT, JSON)
+   - Handles audio file upload and processing status polling
+
+3. **Database Layer** (`server/storage.ts`)
+   - In-memory storage implementation for development
+   - Drizzle ORM schema for production PostgreSQL
+   - Transcription state management and progress tracking
+
+### User Interface Components
+1. **URL Input Component** - Video URL submission with validation
+2. **File Uploader** - Drag-and-drop file upload with progress tracking
+3. **Processing Steps** - Visual progress indicator during transcription
+4. **Results Component** - Caption display and download functionality
+5. **Video Player** - Embedded video playback with caption preview
+
+## Data Flow
+
+1. **Input Processing**
+   - User submits video URL or uploads file
+   - System validates input and creates transcription record
+   - Progress tracking begins with real-time updates
+
+2. **Audio Extraction**
+   - For URLs: yt-dlp attempts download, falls back to RapidAPI for YouTube
+   - For files: Direct processing of uploaded media
+   - Audio is extracted and prepared for transcription
+
+3. **Transcription Pipeline**
+   - Audio uploaded to AssemblyAI service
+   - Real-time polling for transcription status
+   - Progress updates sent to frontend via HTTP polling
+
+4. **Caption Generation**
+   - Raw transcription data processed into timed captions
+   - Multiple format generation (SRT, VTT)
+   - Final results stored and made available for download
+
+## External Dependencies
+
+### Required Environment Variables
+- `DATABASE_URL`: PostgreSQL connection string for production
+- `ASSEMBLY_AI_API_KEY`: AssemblyAI service authentication
+- `RAPID_API_KEY`: RapidAPI service for YouTube fallback downloads
+
+### Key External Services
+1. **AssemblyAI**: Primary transcription service with high accuracy
+2. **RapidAPI**: Fallback service for YouTube video downloads
+3. **yt-dlp**: Command-line tool for video/audio extraction
+4. **Neon Database**: PostgreSQL hosting for production data
+
+### Frontend Dependencies
+- TanStack Query for server state management and caching
+- Radix UI for accessible component primitives
+- Tailwind CSS for utility-first styling
+- React Hook Form for robust form handling
+
+## Deployment Strategy
+
+### Development Environment
+- Vite dev server with HMR for frontend development
+- Express server with TypeScript compilation via tsx
+- In-memory storage for rapid prototyping
+- Local file system for media storage
+
+### Production Build
+- Vite production build with optimizations
+- ESBuild bundling for Node.js server
+- PostgreSQL database with Drizzle migrations
+- Environment-based configuration management
+
+### File Structure
+```
+├── client/          # React frontend application
+├── server/          # Express backend with API routes
+├── shared/          # Shared TypeScript schemas and types
+├── uploads/         # Local file storage directory
+└── migrations/      # Database migration files
+```
+
+## Changelog
+
+- July 04, 2025. Initial setup
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
