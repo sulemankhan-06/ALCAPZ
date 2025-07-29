@@ -1,85 +1,176 @@
-import { users, type User, type InsertUser, type Transcription, type InsertTranscription } from "@shared/schema";
+import { 
+  users, transactions, creditUsage, transcriptions, adminUsers,
+  type User, type UpsertUser, type Transcription, type InsertTranscription,
+  type Transaction, type InsertTransaction, type CreditUsage, type InsertCreditUsage,
+  type AdminUser
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, desc } from "drizzle-orm";
 
 // modify the interface with any CRUD methods
 // you might need
 
 export interface IStorage {
-  getUser(id: number): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  // User operations (mandatory for Replit Auth)
+  getUser(id: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  updateUserCredits(userId: string, creditBalance: number): Promise<User>;
   
   // Transcription methods
   getTranscription(id: string): Promise<Transcription | undefined>;
   createTranscription(transcription: Partial<InsertTranscription>): Promise<Transcription>;
   updateTranscription(id: string, data: Partial<Transcription>): Promise<Transcription>;
+  getUserTranscriptions(userId: string): Promise<Transcription[]>;
+  
+  // Transaction methods
+  createTransaction(transaction: InsertTransaction): Promise<Transaction>;
+  updateTransaction(id: string, data: Partial<Transaction>): Promise<Transaction>;
+  getUserTransactions(userId: string): Promise<Transaction[]>;
+  
+  // Credit usage methods
+  createCreditUsage(usage: InsertCreditUsage): Promise<CreditUsage>;
+  getUserCreditUsage(userId: string): Promise<CreditUsage[]>;
+  
+  // Admin methods
+  createAdminUser(email: string): Promise<AdminUser>;
+  isAdminUser(email: string): Promise<boolean>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<number, User>;
-  private transcriptions: Map<string, Transcription>;
-  currentId: number;
-
-  constructor() {
-    this.users = new Map();
-    this.transcriptions = new Map();
-    this.currentId = 1;
+export class DatabaseStorage implements IStorage {
+  // User operations (mandatory for Replit Auth)
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
   }
 
-  async getUser(id: number): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = this.currentId++;
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
     return user;
   }
-  
-  async getTranscription(id: string): Promise<Transcription | undefined> {
-    return this.transcriptions.get(id);
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user || undefined;
   }
-  
+
+  async updateUserCredits(userId: string, creditBalance: number): Promise<User> {
+    const [user] = await db
+      .update(users)
+      .set({ creditBalance, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning();
+    return user;
+  }
+
+  // Transcription methods
+  async getTranscription(id: string): Promise<Transcription | undefined> {
+    const [transcription] = await db.select().from(transcriptions).where(eq(transcriptions.id, id));
+    return transcription || undefined;
+  }
+
   async createTranscription(data: Partial<InsertTranscription>): Promise<Transcription> {
-    const id = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-    
-    const transcription: Transcription = {
-      id,
-      sourceUrl: data.sourceUrl || '',
-      title: data.title || 'Untitled Transcription',
-      status: 'processing',
-      progress: 0,
-      progressMessage: undefined,
-      createdAt: new Date(),
-      updatedAt: new Date()
-    };
-    
-    this.transcriptions.set(id, transcription);
+    const [transcription] = await db
+      .insert(transcriptions)
+      .values({
+        userId: data.userId || null,
+        sourceUrl: data.sourceUrl || '',
+        title: data.title || 'Untitled Transcription',
+        estimatedDuration: data.estimatedDuration || null,
+        status: 'processing',
+        progress: 0,
+      })
+      .returning();
     return transcription;
   }
-  
+
   async updateTranscription(id: string, data: Partial<Transcription>): Promise<Transcription> {
-    const transcription = await this.getTranscription(id);
+    const [transcription] = await db
+      .update(transcriptions)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(transcriptions.id, id))
+      .returning();
     
     if (!transcription) {
       throw new Error(`Transcription with ID ${id} not found`);
     }
     
-    const updatedTranscription: Transcription = {
-      ...transcription,
-      ...data,
-      updatedAt: new Date()
-    };
+    return transcription;
+  }
+
+  async getUserTranscriptions(userId: string): Promise<Transcription[]> {
+    return await db.select().from(transcriptions)
+      .where(eq(transcriptions.userId, userId))
+      .orderBy(desc(transcriptions.createdAt));
+  }
+
+  // Transaction methods
+  async createTransaction(transaction: InsertTransaction): Promise<Transaction> {
+    const [newTransaction] = await db
+      .insert(transactions)
+      .values(transaction)
+      .returning();
+    return newTransaction;
+  }
+
+  async updateTransaction(id: string, data: Partial<Transaction>): Promise<Transaction> {
+    const [transaction] = await db
+      .update(transactions)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(transactions.id, id))
+      .returning();
     
-    this.transcriptions.set(id, updatedTranscription);
-    return updatedTranscription;
+    if (!transaction) {
+      throw new Error(`Transaction with ID ${id} not found`);
+    }
+    
+    return transaction;
+  }
+
+  async getUserTransactions(userId: string): Promise<Transaction[]> {
+    return await db.select().from(transactions)
+      .where(eq(transactions.userId, userId))
+      .orderBy(desc(transactions.createdAt));
+  }
+
+  // Credit usage methods
+  async createCreditUsage(usage: InsertCreditUsage): Promise<CreditUsage> {
+    const [newUsage] = await db
+      .insert(creditUsage)
+      .values(usage)
+      .returning();
+    return newUsage;
+  }
+
+  async getUserCreditUsage(userId: string): Promise<CreditUsage[]> {
+    return await db.select().from(creditUsage)
+      .where(eq(creditUsage.userId, userId))
+      .orderBy(desc(creditUsage.createdAt));
+  }
+
+  // Admin methods
+  async createAdminUser(email: string): Promise<AdminUser> {
+    const [admin] = await db
+      .insert(adminUsers)
+      .values({ email })
+      .returning();
+    return admin;
+  }
+
+  async isAdminUser(email: string): Promise<boolean> {
+    const [admin] = await db.select().from(adminUsers).where(eq(adminUsers.email, email));
+    return !!admin;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

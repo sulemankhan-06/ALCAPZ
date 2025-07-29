@@ -1,6 +1,14 @@
 import { Link } from "wouter";
+import { useAuth } from "@/hooks/useAuth";
+import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { User, LogOut, CreditCard } from "lucide-react";
+import type { User as UserType } from "@shared/schema";
 
 export default function Header() {
+  const { user, isAuthenticated } = useAuth();
+  const typedUser = user as UserType;
   return (
     <header className="fixed top-0 left-0 right-0 z-50 border-b border-gray-800 bg-background/90 backdrop-blur-md">
       <div className="container mx-auto px-4 py-3 flex items-center">
@@ -44,6 +52,61 @@ export default function Header() {
             </div>
           </div>
         </Link>
+        
+        {/* User menu - only show when authenticated */}
+        {isAuthenticated && typedUser && (
+          <div className="ml-auto flex items-center space-x-4">
+            {/* Credit balance */}
+            <div className="flex items-center space-x-2 px-3 py-1 bg-gray-800 rounded-full">
+              <CreditCard className="w-4 h-4 text-primary" />
+              <span className="text-sm font-medium">{typedUser.creditBalance || 0} credits</span>
+            </div>
+            
+            {/* User dropdown */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+                  <Avatar className="h-8 w-8">
+                    <AvatarImage src={typedUser.profileImageUrl || undefined} alt={typedUser.firstName || "User"} />
+                    <AvatarFallback>
+                      {typedUser.firstName ? typedUser.firstName.charAt(0).toUpperCase() : 
+                       typedUser.email ? typedUser.email.charAt(0).toUpperCase() : 'U'}
+                    </AvatarFallback>
+                  </Avatar>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-56" align="end" forceMount>
+                <div className="flex items-center justify-start gap-2 p-2">
+                  <div className="flex flex-col space-y-1 leading-none">
+                    {typedUser.firstName && (
+                      <p className="font-medium">{typedUser.firstName} {typedUser.lastName}</p>
+                    )}
+                    {typedUser.email && (
+                      <p className="w-[200px] truncate text-sm text-muted-foreground">
+                        {typedUser.email}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <DropdownMenuItem className="cursor-pointer">
+                  <User className="mr-2 h-4 w-4" />
+                  <span>Profile</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem className="cursor-pointer">
+                  <CreditCard className="mr-2 h-4 w-4" />
+                  <span>Buy Credits</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem 
+                  className="cursor-pointer"
+                  onClick={() => window.location.href = '/api/logout'}
+                >
+                  <LogOut className="mr-2 h-4 w-4" />
+                  <span>Log out</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
       </div>
     </header>
   );

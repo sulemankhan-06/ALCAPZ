@@ -1,7 +1,7 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
-import { storage as dbStorage } from "./storage";
-import userRoutes from "../routes/userRoutes.js";
+import { storage } from "./storage";
+import { setupAuth, isAuthenticated } from "./replitAuth";
 import { z } from "zod";
 import { urlSchema } from "../shared/schema";
 import { downloadAudioFromUrl } from "./services/rapidApi";
@@ -57,12 +57,26 @@ const upload = multer({
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Setup Replit Authentication
+  await setupAuth(app);
+
+  // Auth routes
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
   // Helper function for processing a file transcription
   async function processFileTranscription(filePath: string, fileName: string) {
     console.log(`[processFileTranscription] Starting processing for file: ${fileName}, path: ${filePath}`);
     
     // Create a new transcription record to track progress
-    const newTranscription = await dbStorage.createTranscription({
+    const newTranscription = await storage.createTranscription({
       sourceUrl: `file://${fileName}`,
       title: `Uploaded file: ${fileName}`
     });
@@ -70,7 +84,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     console.log(`[processFileTranscription] Created transcription record with ID: ${newTranscription.id}`);
     
     // Update with initial progress
-    await dbStorage.updateTranscription(newTranscription.id, {
+    await storage.updateTranscription(newTranscription.id, {
       progress: 40 // Skip the download step as file is already uploaded
     });
     
@@ -82,7 +96,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`[processFileTranscription] Successfully got AssemblyAI ID: ${transcriptionId} for ${fileName}`);
       
       // Update transcription with AssemblyAI ID and progress
-      await dbStorage.updateTranscription(newTranscription.id, {
+      await storage.updateTranscription(newTranscription.id, {
         metadata: { 
           assemblyAiId: transcriptionId,
           originalFilename: fileName,
@@ -111,7 +125,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           apiError.message.includes('Unauthorized') || 
           apiError.message.includes('API key')
         )) {
-        await dbStorage.updateTranscription(newTranscription.id, {
+        await storage.updateTranscription(newTranscription.id, {
           status: "failed",
           error: "Authorization failed with transcription service. Please check API key."
         });
@@ -125,7 +139,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Handle other API errors
-      await dbStorage.updateTranscription(newTranscription.id, {
+      await storage.updateTranscription(newTranscription.id, {
         status: "failed",
         error: `Transcription service error: ${apiError.message || 'Unknown error'}`
       });
@@ -232,13 +246,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`Processing uploaded file: ${req.file.path}`);
       
       // Create a new transcription record to track progress
-      const newTranscription = await dbStorage.createTranscription({
+      const newTranscription = await storage.createTranscription({
         sourceUrl: `file://${req.file.originalname}`,
         title: `Uploaded file: ${req.file.originalname}`
       });
       
       // Update with initial progress
-      await dbStorage.updateTranscription(newTranscription.id, {
+      await storage.updateTranscription(newTranscription.id, {
         progress: 40 // Skip the download step as file is already uploaded
       });
       
@@ -249,7 +263,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const transcriptionId = await transcribeAudio(req.file.path);
         
         // Update transcription with AssemblyAI ID and progress
-        await dbStorage.updateTranscription(newTranscription.id, {
+        await storage.updateTranscription(newTranscription.id, {
           metadata: { 
             assemblyAiId: transcriptionId,
             originalFilename: req.file.originalname,
@@ -277,7 +291,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             apiError.message.includes('Unauthorized') || 
             apiError.message.includes('API key')
           )) {
-          await dbStorage.updateTranscription(newTranscription.id, {
+          await storage.updateTranscription(newTranscription.id, {
             status: "failed",
             error: "Authorization failed with transcription service. Please check API key."
           });
@@ -291,7 +305,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         
         // Handle other API errors
-        await dbStorage.updateTranscription(newTranscription.id, {
+        await storage.updateTranscription(newTranscription.id, {
           status: "failed",
           error: `Transcription service error: ${apiError.message || 'Unknown error'}`
         });
@@ -333,7 +347,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`Processing transcription request for URL: ${url}`);
       
       // Create a new transcription record first to track progress
-      const newTranscription = await dbStorage.createTranscription({
+      const newTranscription = await storage.createTranscription({
         sourceUrl: url,
         title: "Processing..."
       });
@@ -347,7 +361,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         metadata = await downloadAudioFromUrl(url, outputPath);
       } catch (err) {
-        await dbStorage.updateTranscription(newTranscription.id, {
+        await storage.updateTranscription(newTranscription.id, {
           status: "failed",
           error: "Failed to extract audio from the provided URL"
         });
@@ -356,7 +370,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
       if (!metadata || !fs.existsSync(outputPath)) {
-        await dbStorage.updateTranscription(newTranscription.id, {
+        await storage.updateTranscription(newTranscription.id, {
           status: "failed",
           error: "Failed to extract audio from the provided URL"
         });
@@ -365,7 +379,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
       // Update transcription with metadata
-      await dbStorage.updateTranscription(newTranscription.id, {
+      await storage.updateTranscription(newTranscription.id, {
         title: metadata.title || "Video Transcription",
         duration: metadata.duration,
         progress: 33 // Indicate progress after audio extraction
@@ -374,7 +388,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`Sending audio to AssemblyAI for transcription`);
       try {
         const transcriptionId = await transcribeAudio(outputPath);
-        await dbStorage.updateTranscription(newTranscription.id, {
+        await storage.updateTranscription(newTranscription.id, {
           metadata: { assemblyAiId: transcriptionId },
           progress: 66 // Indicate progress after submission to AssemblyAI
         });
@@ -387,7 +401,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             apiError.message.includes('Unauthorized') || 
             apiError.message.includes('API key')
           )) {
-          await dbStorage.updateTranscription(newTranscription.id, {
+          await storage.updateTranscription(newTranscription.id, {
             status: "failed",
             error: "Authorization failed with transcription service. Please check API key."
           });
@@ -401,7 +415,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         
         // Handle other API errors
-        await dbStorage.updateTranscription(newTranscription.id, {
+        await storage.updateTranscription(newTranscription.id, {
           status: "failed",
           error: `Transcription service error: ${apiError.message || 'Unknown error'}`
         });
@@ -443,7 +457,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const transcriptionId = req.params.id;
       
       // First get our stored transcription
-      const storedTranscription = await dbStorage.getTranscription(transcriptionId);
+      const storedTranscription = await storage.getTranscription(transcriptionId);
       
       if (!storedTranscription) {
         return res.status(404).json({ message: "Transcription not found" });
@@ -473,7 +487,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       if (!transcriptionResult) {
-        await dbStorage.updateTranscription(transcriptionId, {
+        await storage.updateTranscription(transcriptionId, {
           status: "failed",
           error: "Transcription not found at AssemblyAI"
         });
@@ -487,7 +501,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const errorMsg = "Transcription failed: " + (transcriptionResult.error || "Unknown error");
         
         // Update our stored transcription
-        await dbStorage.updateTranscription(transcriptionId, {
+        await storage.updateTranscription(transcriptionId, {
           status: "failed",
           error: errorMsg
         });
@@ -569,7 +583,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         
         // Update our stored transcription
-        const updatedTranscription = await dbStorage.updateTranscription(transcriptionId, {
+        const updatedTranscription = await storage.updateTranscription(transcriptionId, {
           status: "completed",
           progress: 100,
           captions,
@@ -594,7 +608,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`Transcription ${transcriptionId} status: ${transcriptionResult.status}, progress: ${storedTranscription.progress} -> ${progress}`);
       
       // Update progress in our stored transcription
-      await dbStorage.updateTranscription(transcriptionId, {
+      await storage.updateTranscription(transcriptionId, {
         progress
       });
       
@@ -622,7 +636,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const transcriptionId = req.params.id;
       
       // Retrieve the transcription
-      const transcription = await dbStorage.getTranscription(transcriptionId);
+      const transcription = await storage.getTranscription(transcriptionId);
       
       if (!transcription) {
         return res.status(404).json({ message: "Transcription not found" });
@@ -662,7 +676,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         // Update videoUrl if not already set
         if (!transcription.videoUrl) {
-          await dbStorage.updateTranscription(transcriptionId, {
+          await storage.updateTranscription(transcriptionId, {
             videoUrl
           });
         }
@@ -693,7 +707,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const videoUrl = `/api/video/${transcriptionId}/stream`;
         
         // Update the transcription with the video URL
-        await dbStorage.updateTranscription(transcriptionId, {
+        await storage.updateTranscription(transcriptionId, {
           videoUrl
         });
         
@@ -718,7 +732,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const transcriptionId = req.params.id;
       
       // Retrieve the transcription
-      const transcription = await dbStorage.getTranscription(transcriptionId);
+      const transcription = await storage.getTranscription(transcriptionId);
       
       if (!transcription) {
         return res.status(404).json({ message: "Transcription not found" });
