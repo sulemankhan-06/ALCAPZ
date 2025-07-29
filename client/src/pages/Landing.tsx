@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Play, Upload, Download, CheckCircle } from "lucide-react";
+import { signInWithGoogle } from "@/lib/firebase";
 
 export default function Landing() {
   return (
@@ -11,10 +12,10 @@ export default function Landing() {
           Captionize AI
         </div>
         <Button 
-          onClick={() => window.location.href = '/api/login'}
+          onClick={signInWithGoogle}
           className="bg-blue-600 hover:bg-blue-700"
         >
-          Sign In
+          Sign In with Google
         </Button>
       </nav>
 
@@ -32,7 +33,7 @@ export default function Landing() {
             Support for YouTube, Vimeo, and direct file uploads with professional-grade AI transcription.
           </p>
           <Button 
-            onClick={() => window.location.href = '/api/login'}
+            onClick={signInWithGoogle}
             size="lg"
             className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-lg px-8 py-3"
           >
@@ -105,7 +106,7 @@ export default function Landing() {
               </li>
             </ul>
             <Button 
-              onClick={() => window.location.href = '/api/login'}
+              onClick={signInWithGoogle}
               className="w-full bg-blue-600 hover:bg-blue-700"
             >
               Start Transcribing
@@ -120,7 +121,7 @@ export default function Landing() {
             Join thousands of content creators who trust Captionize AI for their transcription needs.
           </p>
           <Button 
-            onClick={() => window.location.href = '/api/login'}
+            onClick={signInWithGoogle}
             size="lg"
             className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
           >

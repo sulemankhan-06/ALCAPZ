@@ -1,14 +1,51 @@
+import { useState, useEffect } from "react";
+import { User } from "firebase/auth";
+import { onAuthStateChange } from "@/lib/firebase";
 import { useQuery } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import type { User as AppUser } from "@shared/schema";
 
 export function useAuth() {
-  const { data: user, isLoading } = useQuery({
-    queryKey: ["/api/auth/user"],
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Get user data from our database once Firebase user is authenticated
+  const { data: appUser, refetch } = useQuery({
+    queryKey: ["/api/auth/user", firebaseUser?.uid],
+    queryFn: async () => {
+      if (!firebaseUser) return null;
+      
+      // Get or create user in our database
+      const idToken = await firebaseUser.getIdToken();
+      const response = await fetch("/api/auth/sync-user", {
+        method: "POST",
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        }
+      });
+      return await response.json();
+    },
+    enabled: !!firebaseUser,
     retry: false,
   });
 
+  useEffect(() => {
+    const unsubscribe = onAuthStateChange((user) => {
+      setFirebaseUser(user);
+      setIsLoading(false);
+      if (user) {
+        refetch(); // Fetch app user data when Firebase user changes
+      }
+    });
+
+    return () => unsubscribe();
+  }, [refetch]);
+
   return {
-    user,
+    firebaseUser,
+    user: appUser as AppUser,
     isLoading,
-    isAuthenticated: !!user,
+    isAuthenticated: !!firebaseUser,
   };
 }

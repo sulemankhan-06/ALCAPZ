@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { User, LogOut, CreditCard } from "lucide-react";
+import { logOut } from "@/lib/firebase";
 import type { User as UserType } from "@shared/schema";
 
 export default function Header() {
@@ -98,7 +99,7 @@ export default function Header() {
                 </DropdownMenuItem>
                 <DropdownMenuItem 
                   className="cursor-pointer"
-                  onClick={() => window.location.href = '/api/logout'}
+                  onClick={() => logOut()}
                 >
                   <LogOut className="mr-2 h-4 w-4" />
                   <span>Log out</span>

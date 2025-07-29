@@ -116,9 +116,10 @@ Captionize AI is a modern web application that generates captions and subtitles 
 - January 29, 2025: Phase 1 - Database & Authentication Implementation
   - Migrated from in-memory storage to PostgreSQL with Drizzle ORM
   - Enhanced database schema with users, transactions, credit_usage, and admin_users tables
-  - Implemented Replit Auth integration with OpenID Connect
-  - Added user authentication hooks and utilities
-  - Created landing page for unauthenticated users
+  - **UPDATED**: Migrated from Replit Auth to Firebase Auth for better social login support
+  - Firebase Auth integration with Google sign-in and redirect handling
+  - Updated authentication hooks to sync Firebase users with PostgreSQL database
+  - Created landing page for unauthenticated users with Google sign-in
   - Updated Header component with user menu, credit display, and logout functionality
   - Established foundation for credit-based payment system
 - July 27, 2025: Updated codebase with enhanced features

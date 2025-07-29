@@ -1,7 +1,7 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { setupAuth, isAuthenticated } from "./replitAuth";
+import { verifyFirebaseToken, syncUserWithDatabase, type AuthenticatedRequest } from "./firebaseAuth";
 import { z } from "zod";
 import { urlSchema } from "../shared/schema";
 import { downloadAudioFromUrl } from "./services/rapidApi";
@@ -57,26 +57,42 @@ const upload = multer({
 });
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Setup Replit Authentication
-  await setupAuth(app);
-
-  // Auth routes
-  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+  // Firebase Auth routes
+  app.post('/api/auth/sync-user', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
     try {
-      const userId = req.user.claims.sub;
-      const user = await storage.getUser(userId);
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const user = await syncUserWithDatabase(req.firebaseUser);
       res.json(user);
     } catch (error) {
-      console.error("Error fetching user:", error);
-      res.status(500).json({ message: "Failed to fetch user" });
+      console.error("Error syncing user:", error);
+      res.status(500).json({ message: "Failed to sync user" });
+    }
+  });
+
+  // Protected endpoint example - get user transcriptions
+  app.get('/api/user/transcriptions', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
+    try {
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const transcriptions = await storage.getUserTranscriptions(req.firebaseUser.uid);
+      res.json(transcriptions);
+    } catch (error) {
+      console.error("Error fetching user transcriptions:", error);
+      res.status(500).json({ message: "Failed to fetch transcriptions" });
     }
   });
   // Helper function for processing a file transcription
-  async function processFileTranscription(filePath: string, fileName: string) {
+  async function processFileTranscription(filePath: string, fileName: string, userId?: string) {
     console.log(`[processFileTranscription] Starting processing for file: ${fileName}, path: ${filePath}`);
     
     // Create a new transcription record to track progress
     const newTranscription = await storage.createTranscription({
+      userId: userId || null,
       sourceUrl: `file://${fileName}`,
       title: `Uploaded file: ${fileName}`
     });
