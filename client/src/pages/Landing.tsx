@@ -1,7 +1,7 @@
+import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Play, Upload, Download, CheckCircle } from "lucide-react";
-import { signInWithGoogle } from "@/lib/firebase";
 
 export default function Landing() {
   return (
@@ -11,12 +11,11 @@ export default function Landing() {
         <div className="text-2xl font-bold bg-gradient-to-r from-blue-400 to-purple-600 bg-clip-text text-transparent">
           Captionize AI
         </div>
-        <Button 
-          onClick={signInWithGoogle}
-          className="bg-blue-600 hover:bg-blue-700"
-        >
-          Sign In with Google
-        </Button>
+        <Link href="/signin">
+          <Button className="bg-blue-600 hover:bg-blue-700">
+            Sign In
+          </Button>
+        </Link>
       </nav>
 
       {/* Hero Section */}
@@ -32,13 +31,14 @@ export default function Landing() {
             Transform your videos into accurate, accessible transcripts and captions. 
             Support for YouTube, Vimeo, and direct file uploads with professional-grade AI transcription.
           </p>
-          <Button 
-            onClick={signInWithGoogle}
-            size="lg"
-            className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-lg px-8 py-3"
-          >
-            Get Started Free
-          </Button>
+          <Link href="/signup">
+            <Button 
+              size="lg"
+              className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-lg px-8 py-3"
+            >
+              Get Started Free
+            </Button>
+          </Link>
         </div>
 
         {/* Features Grid */}
@@ -105,12 +105,11 @@ export default function Landing() {
                 <span className="text-sm">7-day data retention</span>
               </li>
             </ul>
-            <Button 
-              onClick={signInWithGoogle}
-              className="w-full bg-blue-600 hover:bg-blue-700"
-            >
-              Start Transcribing
-            </Button>
+            <Link href="/signup">
+              <Button className="w-full bg-blue-600 hover:bg-blue-700">
+                Start Transcribing
+              </Button>
+            </Link>
           </div>
         </div>
 
@@ -120,13 +119,14 @@ export default function Landing() {
           <p className="text-gray-300 mb-6">
             Join thousands of content creators who trust Captionize AI for their transcription needs.
           </p>
-          <Button 
-            onClick={signInWithGoogle}
-            size="lg"
-            className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
-          >
-            Sign In to Continue
-          </Button>
+          <Link href="/signin">
+            <Button 
+              size="lg"
+              className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
+            >
+              Sign In to Continue
+            </Button>
+          </Link>
         </div>
       </div>
 

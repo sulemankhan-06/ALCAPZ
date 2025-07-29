@@ -42,10 +42,17 @@ export function useAuth() {
     return () => unsubscribe();
   }, [refetch]);
 
+  // Helper function to handle successful login redirect
+  const handleSuccessfulLogin = () => {
+    // Redirect to transcription page instead of landing
+    window.location.href = '/';
+  };
+
   return {
     firebaseUser,
     user: appUser as AppUser,
     isLoading,
     isAuthenticated: !!firebaseUser,
+    handleSuccessfulLogin,
   };
 }

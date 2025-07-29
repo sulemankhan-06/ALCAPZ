@@ -7,20 +7,33 @@ import FirebaseRedirectHandler from "@/components/FirebaseRedirectHandler";
 import NotFound from "@/pages/not-found";
 import Home from "@/pages/Home";
 import Landing from "./pages/Landing";
+import SignIn from "./pages/SignIn";
+import SignUp from "./pages/SignUp";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
 
   return (
     <Switch>
-      {isLoading || !isAuthenticated ? (
+      {/* Auth routes - always available */}
+      <Route path="/signin" component={SignIn} />
+      <Route path="/signup" component={SignUp} />
+      
+      {/* Protected and public routes */}
+      {isLoading ? (
+        <Route path="/" component={() => (
+          <div className="min-h-screen flex items-center justify-center">
+            <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full" />
+          </div>
+        )} />
+      ) : !isAuthenticated ? (
         <Route path="/" component={Landing} />
       ) : (
         <>
           <Route path="/" component={Home} />
-          {/* Add more authenticated routes here */}
         </>
       )}
+      
       <Route component={NotFound} />
     </Switch>
   );

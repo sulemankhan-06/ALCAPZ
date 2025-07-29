@@ -1,5 +1,16 @@
 import { initializeApp } from "firebase/app";
-import { getAuth, signInWithRedirect, GoogleAuthProvider, onAuthStateChanged, signOut, User } from "firebase/auth";
+import { 
+  getAuth, 
+  signInWithPopup, 
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  GoogleAuthProvider, 
+  onAuthStateChanged, 
+  signOut, 
+  User,
+  sendPasswordResetEmail,
+  updateProfile
+} from "firebase/auth";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -20,7 +31,24 @@ googleProvider.setCustomParameters({
 
 // Authentication functions
 export const signInWithGoogle = () => {
-  return signInWithRedirect(auth, googleProvider);
+  return signInWithPopup(auth, googleProvider);
+};
+
+export const signInWithEmail = (email: string, password: string) => {
+  return signInWithEmailAndPassword(auth, email, password);
+};
+
+export const signUpWithEmail = (email: string, password: string, displayName?: string) => {
+  return createUserWithEmailAndPassword(auth, email, password).then(async (result) => {
+    if (displayName && result.user) {
+      await updateProfile(result.user, { displayName });
+    }
+    return result;
+  });
+};
+
+export const resetPassword = (email: string) => {
+  return sendPasswordResetEmail(auth, email);
 };
 
 export const logOut = () => {
