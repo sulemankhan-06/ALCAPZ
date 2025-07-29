@@ -22,13 +22,24 @@ import TranscriptionHistory from "./TranscriptionHistory";
 export default function UserDashboard() {
   const { user, firebaseUser, logout } = useAuth();
 
-  if (!user || !firebaseUser) {
-    return null;
+  if (!user) {
+    return (
+      <div className="container mx-auto p-6 space-y-6">
+        <Card>
+          <CardContent className="flex items-center justify-center h-32">
+            <div className="text-center">
+              <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full mx-auto mb-4" />
+              <p className="text-muted-foreground">Loading user data...</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   const displayName = user.firstName && user.lastName 
     ? `${user.firstName} ${user.lastName}`
-    : firebaseUser.displayName || 'User';
+    : firebaseUser?.displayName || 'User';
     
   const initials = displayName 
     ? displayName.split(' ').map((n: string) => n[0]).join('').toUpperCase()
@@ -42,7 +53,7 @@ export default function UserDashboard() {
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
               <Avatar className="h-16 w-16">
-                <AvatarImage src={user.profileImageUrl || firebaseUser.photoURL || undefined} />
+                <AvatarImage src={user.profileImageUrl || firebaseUser?.photoURL || undefined} />
                 <AvatarFallback className="text-lg">{initials}</AvatarFallback>
               </Avatar>
               

@@ -16,10 +16,11 @@ interface User {
 export default function CreditBalance() {
   const { user } = useAuth();
 
-  const { data: userData, isLoading } = useQuery<User>({
+  const { data: userData, isLoading, error } = useQuery<User>({
     queryKey: ['/api/auth/sync-user'],
     enabled: !!user,
     refetchInterval: 30000, // Refresh every 30 seconds
+    retry: 2,
   });
 
   if (isLoading) {
@@ -36,6 +37,22 @@ export default function CreditBalance() {
             <div className="h-8 bg-muted rounded w-24 mb-2"></div>
             <div className="h-4 bg-muted rounded w-32"></div>
           </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Coins className="h-5 w-5" />
+            Credit Balance
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p className="text-muted-foreground">Unable to load credit balance</p>
         </CardContent>
       </Card>
     );

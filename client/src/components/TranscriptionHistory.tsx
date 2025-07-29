@@ -37,10 +37,11 @@ interface Transcription {
 export default function TranscriptionHistory() {
   const { user } = useAuth();
 
-  const { data: transcriptions = [], isLoading } = useQuery<Transcription[]>({
+  const { data: transcriptions = [], isLoading, error } = useQuery<Transcription[]>({
     queryKey: ['/api/user/transcriptions'],
     enabled: !!user,
     refetchInterval: 10000, // Refresh every 10 seconds for processing status
+    retry: 2,
   });
 
   const getStatusColor = (status: string) => {
@@ -112,7 +113,12 @@ export default function TranscriptionHistory() {
       </CardHeader>
       <CardContent>
         <ScrollArea className="h-[400px]">
-          {transcriptions.length === 0 ? (
+          {error ? (
+            <div className="text-center py-8">
+              <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+              <p className="text-muted-foreground">Unable to load transcriptions</p>
+            </div>
+          ) : transcriptions.length === 0 ? (
             <div className="text-center py-8">
               <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
               <p className="text-muted-foreground">No transcriptions yet</p>
