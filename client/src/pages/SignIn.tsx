@@ -14,17 +14,17 @@ export default function SignIn() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated } = useAuth();
-
-  // Redirect if already authenticated
-  if (isAuthenticated) {
-    setLocation("/");
-    return null;
-  }
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [isResettingPassword, setIsResettingPassword] = useState(false);
+
+  // Redirect if already authenticated - after all hooks
+  if (isAuthenticated) {
+    setLocation("/");
+    return null;
+  }
 
   const handleGoogleSignIn = async () => {
     try {
