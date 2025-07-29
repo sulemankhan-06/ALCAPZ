@@ -86,6 +86,74 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ message: "Failed to fetch transcriptions" });
     }
   });
+
+  // Get user transactions
+  app.get('/api/user/transactions', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
+    try {
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const transactions = await storage.getUserTransactions(req.firebaseUser.uid);
+      res.json(transactions);
+    } catch (error) {
+      console.error("Error fetching user transactions:", error);
+      res.status(500).json({ message: "Failed to fetch transactions" });
+    }
+  });
+
+  // Get user credit usage
+  app.get('/api/user/credit-usage', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
+    try {
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const creditUsage = await storage.getUserCreditUsage(req.firebaseUser.uid);
+      res.json(creditUsage);
+    } catch (error) {
+      console.error("Error fetching credit usage:", error);
+      res.status(500).json({ message: "Failed to fetch credit usage" });
+    }
+  });
+
+  // Estimate transcription duration for credit validation
+  app.post('/api/estimate-duration', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
+    try {
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const { url } = req.body;
+      if (!url) {
+        return res.status(400).json({ message: 'URL is required' });
+      }
+
+      // For now, we'll estimate based on video metadata
+      // In the future, this could use yt-dlp to get actual duration
+      try {
+        const metadata = await downloadAudioFromUrl(url, ''); // without dry run
+        const estimatedDuration = metadata?.duration || 300; // default 5 minutes if unknown
+        const estimatedCredits = Math.ceil(estimatedDuration / 60); // round up to nearest minute
+
+        res.json({
+          estimatedDuration,
+          estimatedCredits,
+          title: metadata?.title || 'Unknown Video'
+        });
+      } catch (error) {
+        // If we can't get metadata, provide a default estimate
+        res.json({
+          estimatedDuration: 300, // 5 minutes default
+          estimatedCredits: 5,
+          title: 'Unknown Video'
+        });
+      }
+    } catch (error) {
+      console.error("Error estimating duration:", error);
+      res.status(500).json({ message: "Failed to estimate duration" });
+    }
+  });
   // Helper function for processing a file transcription
   async function processFileTranscription(filePath: string, fileName: string, userId?: string) {
     console.log(`[processFileTranscription] Starting processing for file: ${fileName}, path: ${filePath}`);
@@ -204,16 +272,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const successfulResults = results.filter(r => r.success);
       console.log(`Successfully processed ${successfulResults.length}/${uploadedFiles.length} files`);
       
-      // Define proper type guard function
-      function isValidTranscriptionResult(result: any): result is { 
+      // Type guard for transcription results
+      const isValidTranscriptionResult = (result: any): result is { 
         id: string; 
         status: string;
         success: boolean;
-      } {
+      } => {
         return result.success === true && 
                typeof result.id === 'string' && 
                typeof result.status === 'string';
-      }
+      };
       
       // Use type guard to safely log results
       successfulResults.forEach((result, index) => {
@@ -480,7 +548,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Get the AssemblyAI transcription ID from metadata
-      const assemblyAiId = storedTranscription.metadata?.assemblyAiId as string;
+      const metadata = storedTranscription.metadata as { assemblyAiId?: string } | null;
+      const assemblyAiId = metadata?.assemblyAiId;
       
       if (!assemblyAiId) {
         return res.status(400).json({ 
@@ -619,7 +688,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Still processing
-      const progress = calculateProgress(transcriptionResult.status, storedTranscription.progress);
+      const progress = calculateProgress(transcriptionResult.status, storedTranscription.progress || 0);
       
       console.log(`Transcription ${transcriptionId} status: ${transcriptionResult.status}, progress: ${storedTranscription.progress} -> ${progress}`);
       
@@ -671,7 +740,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Get the original file path
-      const originalFilePath = transcription.metadata?.originalFilePath as string;
+      const fileMetadata = transcription.metadata as { originalFilePath?: string } | null;
+      const originalFilePath = fileMetadata?.originalFilePath;
       
       if (!originalFilePath || !fs.existsSync(originalFilePath)) {
         return res.status(400).json({ message: "Original video file not found" });

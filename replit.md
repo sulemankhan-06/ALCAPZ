@@ -113,6 +113,17 @@ Captionize AI is a modern web application that generates captions and subtitles 
 
 ## Changelog
 
+- January 29, 2025: Phase 2 - Credit System & User Management Implementation
+  - **COMPLETED**: Core credit management system with user dashboard
+  - Created comprehensive user dashboard with tabbed interface (Overview, Transcriptions, Billing, Settings)
+  - Implemented CreditBalance component with real-time credit tracking and purchase CTA
+  - Built TranscriptionHistory component with download functionality and status tracking
+  - Added backend API routes for user data, transactions, and credit usage retrieval
+  - Enhanced navigation with Dashboard link in header and user dropdown menu
+  - Updated authentication hooks to include logout functionality and auth token management
+  - Prepared payment integration structure for Stripe and PayPal (Phase 3)
+  - Documented user preferences for simple language communication style
+
 - January 29, 2025: Phase 1 - Database & Authentication Implementation
   - Migrated from in-memory storage to PostgreSQL with Drizzle ORM
   - Enhanced database schema with users, transactions, credit_usage, and admin_users tables

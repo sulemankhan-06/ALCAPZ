@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { User } from "firebase/auth";
-import { onAuthStateChange } from "@/lib/firebase";
+import { onAuthStateChange, logOut } from "@/lib/firebase";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import type { User as AppUser } from "@shared/schema";
@@ -48,11 +48,29 @@ export function useAuth() {
     window.location.href = '/';
   };
 
+  // Helper function to get auth token for API requests
+  const getAuthToken = async () => {
+    if (!firebaseUser) return null;
+    return await firebaseUser.getIdToken();
+  };
+
+  // Logout function
+  const logout = async () => {
+    try {
+      await logOut();
+      window.location.href = '/';
+    } catch (error) {
+      console.error('Error signing out:', error);
+    }
+  };
+
   return {
     firebaseUser,
     user: appUser as AppUser,
     isLoading,
     isAuthenticated: !!firebaseUser,
     handleSuccessfulLogin,
+    getAuthToken,
+    logout,
   };
 }

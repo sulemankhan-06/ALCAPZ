@@ -63,6 +63,16 @@ export default function Header() {
               <span className="text-sm font-medium">{typedUser.creditBalance || 0} credits</span>
             </div>
             
+            {/* Navigation Links */}
+            <nav className="flex items-center space-x-4">
+              <Link href="/" className="text-sm hover:text-primary transition-colors">
+                Transcribe
+              </Link>
+              <Link href="/dashboard" className="text-sm hover:text-primary transition-colors">
+                Dashboard
+              </Link>
+            </nav>
+            
             {/* User dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
