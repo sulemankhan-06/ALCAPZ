@@ -1,6 +1,7 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage as dbStorage } from "./storage";
+import userRoutes from "../routes/userRoutes.js";
 import { z } from "zod";
 import { urlSchema } from "../shared/schema";
 import { downloadAudioFromUrl } from "./services/rapidApi";
