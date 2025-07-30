@@ -1,29 +1,15 @@
-import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Coins, Plus, TrendingUp } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 
-interface User {
-  id: string;
-  email: string;
-  creditBalance: number;
-  firstName?: string;
-  lastName?: string;
-}
-
 export default function CreditBalance() {
   const { user } = useAuth();
 
-  const { data: userData, isLoading, error } = useQuery<User>({
-    queryKey: ['/api/auth/sync-user'],
-    enabled: !!user,
-    refetchInterval: 30000, // Refresh every 30 seconds
-    retry: 2,
-  });
-
-  if (isLoading) {
+  // Use the user data directly from useAuth instead of making another API call
+  // This prevents duplicate queries and potential conflicts
+  if (!user) {
     return (
       <Card>
         <CardHeader>
@@ -42,23 +28,7 @@ export default function CreditBalance() {
     );
   }
 
-  if (error) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Coins className="h-5 w-5" />
-            Credit Balance
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <p className="text-muted-foreground">Unable to load credit balance</p>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const credits = userData?.creditBalance || 0;
+  const credits = user?.creditBalance || 0;
   const minutesAvailable = credits; // 1 credit = 1 minute
 
   return (
@@ -102,8 +72,8 @@ export default function CreditBalance() {
         <Button 
           className="w-full" 
           onClick={() => {
-            // TODO: Open credit purchase modal/page
-            console.log('Open credit purchase interface');
+            // Navigate to purchase tab in dashboard
+            window.location.href = '/dashboard?tab=purchase';
           }}
         >
           <Plus className="h-4 w-4 mr-2" />
