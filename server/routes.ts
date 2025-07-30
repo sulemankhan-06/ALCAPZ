@@ -257,7 +257,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }
 
   // Route to handle multiple file uploads
-  app.post('/api/upload/multiple', upload.array('files', 5), async (req, res) => {
+  app.post('/api/upload/multiple', verifyFirebaseToken, upload.array('files', 5), async (req: AuthenticatedRequest, res) => {
     try {
       if (!req.files || req.files.length === 0) {
         return res.status(400).json({ message: "No files uploaded" });
@@ -268,12 +268,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log(`Processing ${uploadedFiles.length} uploaded files`);
       
+      // Get authenticated user
+      const user = req.firebaseUser ? await syncUserWithDatabase(req.firebaseUser) : null;
+      
       // Process files in parallel - each file is sent to AssemblyAI independently
       const results = await Promise.all(
         uploadedFiles.map(async (file, index) => {
           try {
             console.log(`Processing file ${index + 1}/${uploadedFiles.length}: ${file.originalname}`);
-            const result = await processFileTranscription(file.path, file.originalname);
+            const result = await processFileTranscription(file.path, file.originalname, user?.id);
             console.log(`Successfully processed file ${file.originalname}, got ID: ${result.id}`);
             return result;
           } catch (error) {
