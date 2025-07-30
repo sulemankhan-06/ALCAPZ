@@ -1,4 +1,4 @@
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -9,6 +9,7 @@ import type { User as UserType } from "@shared/schema";
 
 export default function Header() {
   const { user, isAuthenticated } = useAuth();
+  const [, setLocation] = useLocation();
   const typedUser = user as UserType;
   return (
     <header className="fixed top-0 left-0 right-0 z-50 border-b border-gray-800 bg-background/90 backdrop-blur-md">
@@ -102,8 +103,7 @@ export default function Header() {
                 <DropdownMenuItem 
                   className="cursor-pointer"
                   onClick={() => {
-                    // Navigate to dashboard with settings tab pre-selected  
-                    window.location.href = '/dashboard?tab=settings';
+                    setLocation('/dashboard?tab=settings');
                   }}
                 >
                   <User className="mr-2 h-4 w-4" />
@@ -112,8 +112,7 @@ export default function Header() {
                 <DropdownMenuItem 
                   className="cursor-pointer"
                   onClick={() => {
-                    // Navigate to dashboard with purchase tab pre-selected
-                    window.location.href = '/dashboard?tab=purchase';
+                    setLocation('/dashboard?tab=purchase');
                   }}
                 >
                   <CreditCard className="mr-2 h-4 w-4" />

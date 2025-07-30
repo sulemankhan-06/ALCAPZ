@@ -22,13 +22,27 @@ function Router() {
       
       {/* Protected and public routes */}
       {isLoading ? (
-        <Route path="/" component={() => (
-          <div className="min-h-screen flex items-center justify-center">
-            <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full" />
-          </div>
-        )} />
+        <>
+          <Route path="/" component={() => (
+            <div className="min-h-screen flex items-center justify-center">
+              <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full" />
+            </div>
+          )} />
+          <Route path="/dashboard" component={() => (
+            <div className="min-h-screen flex items-center justify-center">
+              <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full" />
+            </div>
+          )} />
+        </>
       ) : !isAuthenticated ? (
-        <Route path="/" component={Landing} />
+        <>
+          <Route path="/" component={Landing} />
+          <Route path="/dashboard" component={() => {
+            // Redirect unauthenticated users to signin
+            window.location.href = '/signin';
+            return null;
+          }} />
+        </>
       ) : (
         <>
           <Route path="/" component={Home} />
