@@ -11,7 +11,8 @@ import {
   FileText, 
   LogOut,
   Mail,
-  Calendar
+  Calendar,
+  Coins
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { format } from "date-fns";
