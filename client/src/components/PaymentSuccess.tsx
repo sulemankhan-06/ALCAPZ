@@ -136,10 +136,10 @@ export default function PaymentSuccess({ sessionId, onComplete }: PaymentSuccess
         </div>
         
         <div className="space-y-2">
-          <Button onClick={onComplete} className="w-full">
+          <Button variant="outline" onClick={onComplete} className="w-full">
             Go to Dashboard
           </Button>
-          <Button variant="outline" className="w-full" onClick={() => window.location.href = '/'}>
+          <Button onClick={() => window.location.href = '/'} className="w-full">
             Start Transcribing
           </Button>
         </div>

@@ -962,8 +962,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           },
         ],
         mode: 'payment',
-        success_url: `${process.env.VITE_APP_URL || 'http://localhost:5173'}/dashboard?payment=success&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${process.env.VITE_APP_URL || 'http://localhost:5173'}/dashboard?payment=cancelled`,
+        success_url: `https://${process.env.REPLIT_DEV_DOMAIN || 'localhost:5173'}/dashboard?payment=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `https://${process.env.REPLIT_DEV_DOMAIN || 'localhost:5173'}/dashboard?payment=cancelled`,
         customer_email: user.email || undefined,
         metadata: {
           userId: user.id,
