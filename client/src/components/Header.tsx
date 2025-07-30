@@ -99,11 +99,23 @@ export default function Header() {
                     )}
                   </div>
                 </div>
-                <DropdownMenuItem className="cursor-pointer">
+                <DropdownMenuItem 
+                  className="cursor-pointer"
+                  onClick={() => {
+                    // Navigate to dashboard with settings tab pre-selected  
+                    window.location.href = '/dashboard?tab=settings';
+                  }}
+                >
                   <User className="mr-2 h-4 w-4" />
                   <span>Profile</span>
                 </DropdownMenuItem>
-                <DropdownMenuItem className="cursor-pointer">
+                <DropdownMenuItem 
+                  className="cursor-pointer"
+                  onClick={() => {
+                    // Navigate to dashboard with purchase tab pre-selected
+                    window.location.href = '/dashboard?tab=purchase';
+                  }}
+                >
                   <CreditCard className="mr-2 h-4 w-4" />
                   <span>Buy Credits</span>
                 </DropdownMenuItem>

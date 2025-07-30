@@ -23,6 +23,14 @@ import PurchaseCredits from "./PurchaseCredits";
 
 export default function UserDashboard() {
   const { user, firebaseUser, logout, isLoading } = useAuth();
+  
+  // Check for tab parameter in URL to pre-select tab
+  const getInitialTab = () => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const tab = urlParams.get('tab');
+    const validTabs = ['overview', 'transcriptions', 'purchase', 'billing', 'settings'];
+    return validTabs.includes(tab || '') ? tab! : 'overview';
+  };
 
   if (isLoading) {
     return (
@@ -106,7 +114,7 @@ export default function UserDashboard() {
       </Card>
 
       {/* Dashboard Tabs */}
-      <Tabs defaultValue="overview" className="space-y-6">
+      <Tabs defaultValue={getInitialTab()} className="space-y-6">
         <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="overview" className="flex items-center gap-2">
             <User className="h-4 w-4" />

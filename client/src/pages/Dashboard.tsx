@@ -9,17 +9,22 @@ export default function Dashboard() {
   const [sessionId, setSessionId] = useState<string | null>(null);
 
   useEffect(() => {
-    // Check URL parameters for payment success
+    // Check URL parameters for payment success and tab selection
     const urlParams = new URLSearchParams(window.location.search);
     const paymentStatus = urlParams.get('payment');
     const stripeSessionId = urlParams.get('session_id');
+    const tab = urlParams.get('tab');
     
     if (paymentStatus === 'success' && stripeSessionId) {
       setShowPaymentSuccess(true);
       setSessionId(stripeSessionId);
       
-      // Clean up URL parameters
-      window.history.replaceState({}, document.title, window.location.pathname);
+      // Clean up URL parameters but keep tab parameter if present
+      const newUrl = tab ? `${window.location.pathname}?tab=${tab}` : window.location.pathname;
+      window.history.replaceState({}, document.title, newUrl);
+    } else if (tab) {
+      // If there's a tab parameter but no payment, pass it to UserDashboard
+      // This will be handled by the UserDashboard component
     }
   }, []);
 
