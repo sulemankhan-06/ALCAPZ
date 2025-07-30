@@ -26,6 +26,8 @@ export interface IStorage {
   // Transaction methods
   createTransaction(transaction: InsertTransaction): Promise<Transaction>;
   updateTransaction(id: string, data: Partial<Transaction>): Promise<Transaction>;
+  updateTransactionStatus(id: string, status: string): Promise<Transaction>;
+  getTransactionByPaymentId(paymentId: string): Promise<Transaction | undefined>;
   getUserTransactions(userId: string): Promise<Transaction[]>;
   
   // Credit usage methods
@@ -135,6 +137,26 @@ export class DatabaseStorage implements IStorage {
     }
     
     return transaction;
+  }
+
+  async updateTransactionStatus(id: string, status: string): Promise<Transaction> {
+    const [transaction] = await db
+      .update(transactions)
+      .set({ status, updatedAt: new Date() })
+      .where(eq(transactions.id, id))
+      .returning();
+    
+    if (!transaction) {
+      throw new Error(`Transaction with ID ${id} not found`);
+    }
+    
+    return transaction;
+  }
+
+  async getTransactionByPaymentId(paymentId: string): Promise<Transaction | undefined> {
+    const [transaction] = await db.select().from(transactions)
+      .where(eq(transactions.paymentId, paymentId));
+    return transaction || undefined;
   }
 
   async getUserTransactions(userId: string): Promise<Transaction[]> {

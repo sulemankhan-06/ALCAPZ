@@ -1,16 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
-import { 
-  CreditCard, 
-  DollarSign, 
-  Calendar,
-  Check,
-  Clock,
-  X
-} from "lucide-react";
+import { CreditCard, Coins, Calendar, DollarSign } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -20,7 +13,7 @@ interface Transaction {
   creditsPurchased: number;
   paymentMethod: string;
   paymentId: string;
-  status: "pending" | "completed" | "failed";
+  status: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -28,45 +21,33 @@ interface Transaction {
 export default function TransactionHistory() {
   const { user } = useAuth();
 
-  const { data: transactions = [], isLoading } = useQuery<Transaction[]>({
+  const { data: transactions = [], isLoading, error } = useQuery<Transaction[]>({
     queryKey: ['/api/user/transactions'],
     enabled: !!user,
+    retry: 2,
   });
-
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case "completed":
-        return <Check className="h-3 w-3 text-green-500" />;
-      case "pending":
-        return <Clock className="h-3 w-3 text-yellow-500" />;
-      case "failed":
-        return <X className="h-3 w-3 text-red-500" />;
-      default:
-        return null;
-    }
-  };
 
   const getStatusColor = (status: string) => {
     switch (status) {
-      case "completed":
-        return "default";
-      case "pending":
-        return "secondary";
-      case "failed":
-        return "destructive";
+      case 'completed':
+        return 'bg-green-100 text-green-800 border-green-200';
+      case 'pending':
+        return 'bg-yellow-100 text-yellow-800 border-yellow-200';
+      case 'failed':
+        return 'bg-red-100 text-red-800 border-red-200';
       default:
-        return "outline";
+        return 'bg-gray-100 text-gray-800 border-gray-200';
     }
   };
 
   const getPaymentMethodIcon = (method: string) => {
-    switch (method.toLowerCase()) {
-      case "stripe":
-        return "💳";
-      case "paypal":
-        return "🅿️";
+    switch (method) {
+      case 'stripe':
+        return <CreditCard className="h-4 w-4" />;
+      case 'paypal':
+        return <DollarSign className="h-4 w-4" />;
       default:
-        return "💰";
+        return <CreditCard className="h-4 w-4" />;
     }
   };
 
@@ -78,13 +59,15 @@ export default function TransactionHistory() {
             <CreditCard className="h-5 w-5" />
             Transaction History
           </CardTitle>
+          <CardDescription>
+            Your credit purchase history
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
             {[1, 2, 3].map((i) => (
               <div key={i} className="animate-pulse">
-                <div className="h-4 bg-muted rounded w-3/4 mb-2"></div>
-                <div className="h-3 bg-muted rounded w-1/2"></div>
+                <div className="h-16 bg-muted rounded-lg"></div>
               </div>
             ))}
           </div>
@@ -93,104 +76,100 @@ export default function TransactionHistory() {
     );
   }
 
-  const totalSpent = transactions
-    .filter(t => t.status === "completed")
-    .reduce((sum, t) => sum + parseFloat(t.amount), 0);
-
-  const totalCredits = transactions
-    .filter(t => t.status === "completed")
-    .reduce((sum, t) => sum + t.creditsPurchased, 0);
-
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <CreditCard className="h-5 w-5" />
-            Transaction History
-          </div>
-          <Badge variant="outline">
-            {transactions.length} transactions
-          </Badge>
+        <CardTitle className="flex items-center gap-2">
+          <CreditCard className="h-5 w-5" />
+          Transaction History
         </CardTitle>
         <CardDescription>
-          Your payment and credit purchase history
+          Your credit purchase history and payment records
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
-        {/* Summary Stats */}
-        {totalSpent > 0 && (
-          <div className="grid grid-cols-2 gap-4 p-4 bg-muted/30 rounded-lg">
-            <div className="text-center">
-              <div className="flex items-center justify-center gap-1 text-sm text-muted-foreground mb-1">
-                <DollarSign className="h-3 w-3" />
-                Total Spent
-              </div>
-              <div className="font-semibold">${totalSpent.toFixed(2)}</div>
+      <CardContent>
+        <ScrollArea className="h-[400px]">
+          {error ? (
+            <div className="text-center py-8">
+              <CreditCard className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+              <p className="text-muted-foreground">Unable to load transaction history</p>
             </div>
-            <div className="text-center">
-              <div className="flex items-center justify-center gap-1 text-sm text-muted-foreground mb-1">
-                <CreditCard className="h-3 w-3" />
-                Credits Purchased
-              </div>
-              <div className="font-semibold text-primary">{totalCredits}</div>
-            </div>
-          </div>
-        )}
-
-        <ScrollArea className="h-[300px]">
-          {transactions.length === 0 ? (
+          ) : transactions.length === 0 ? (
             <div className="text-center py-8">
               <CreditCard className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
               <p className="text-muted-foreground">No transactions yet</p>
               <p className="text-sm text-muted-foreground">
-                Your credit purchases will appear here
+                Purchase credits to see your transaction history
               </p>
             </div>
           ) : (
             <div className="space-y-4">
               {transactions.map((transaction) => (
-                <div key={transaction.id} className="space-y-3">
-                  <div className="flex items-center justify-between">
+                <div
+                  key={transaction.id}
+                  className="flex items-center justify-between p-4 border rounded-lg"
+                >
+                  <div className="flex items-center space-x-4">
+                    <div className="p-2 bg-primary/10 rounded-full">
+                      {getPaymentMethodIcon(transaction.paymentMethod)}
+                    </div>
+                    
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-medium">
-                          ${parseFloat(transaction.amount).toFixed(2)}
-                        </span>
-                        <span className="text-muted-foreground">→</span>
-                        <span className="text-primary font-medium">
-                          {transaction.creditsPurchased} credits
-                        </span>
-                        <Badge variant={getStatusColor(transaction.status)}>
-                          {getStatusIcon(transaction.status)}
-                          <span className="ml-1">{transaction.status}</span>
+                        <p className="font-medium">
+                          {transaction.creditsPurchased} Credits
+                        </p>
+                        <Badge 
+                          variant="outline" 
+                          className={getStatusColor(transaction.status)}
+                        >
+                          {transaction.status.charAt(0).toUpperCase() + transaction.status.slice(1)}
                         </Badge>
                       </div>
                       
                       <div className="flex items-center gap-4 text-sm text-muted-foreground">
                         <div className="flex items-center gap-1">
                           <Calendar className="h-3 w-3" />
-                          {format(new Date(transaction.createdAt), 'MMM d, yyyy HH:mm')}
+                          <span>{format(new Date(transaction.createdAt), 'MMM dd, yyyy')}</span>
                         </div>
                         
                         <div className="flex items-center gap-1">
-                          <span>{getPaymentMethodIcon(transaction.paymentMethod)}</span>
                           <span className="capitalize">{transaction.paymentMethod}</span>
-                        </div>
-                        
-                        <div className="text-xs opacity-60">
-                          ID: {transaction.paymentId.substring(0, 8)}...
                         </div>
                       </div>
                     </div>
                   </div>
                   
-                  <Separator />
+                  <div className="text-right">
+                    <p className="font-medium text-lg">
+                      ${parseFloat(transaction.amount).toFixed(2)}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      ${(parseFloat(transaction.amount) / transaction.creditsPurchased).toFixed(2)} per credit
+                    </p>
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </ScrollArea>
+        
+        {transactions.length > 0 && (
+          <div className="mt-4 p-4 bg-muted rounded-lg">
+            <div className="flex items-start gap-3">
+              <Coins className="h-5 w-5 text-primary mt-0.5" />
+              <div className="text-sm">
+                <p className="font-medium mb-1">Transaction Details:</p>
+                <ul className="space-y-1 text-muted-foreground">
+                  <li>• All payments are processed securely</li>
+                  <li>• Credits are added immediately after successful payment</li>
+                  <li>• Transaction records are kept for accounting purposes</li>
+                  <li>• Contact support if you have any payment issues</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

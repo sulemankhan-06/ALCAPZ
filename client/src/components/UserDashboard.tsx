@@ -17,7 +17,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { format } from "date-fns";
 import CreditBalance from "./CreditBalance";
 import TranscriptionHistory from "./TranscriptionHistory";
-// import TransactionHistory from "./TransactionHistory"; // Will be implemented in Phase 3
+import TransactionHistory from "./TransactionHistory";
+import PurchaseCredits from "./PurchaseCredits";
 
 export default function UserDashboard() {
   const { user, firebaseUser, logout } = useAuth();
@@ -88,7 +89,7 @@ export default function UserDashboard() {
 
       {/* Dashboard Tabs */}
       <Tabs defaultValue="overview" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="overview" className="flex items-center gap-2">
             <User className="h-4 w-4" />
             Overview
@@ -96,6 +97,10 @@ export default function UserDashboard() {
           <TabsTrigger value="transcriptions" className="flex items-center gap-2">
             <FileText className="h-4 w-4" />
             Transcriptions
+          </TabsTrigger>
+          <TabsTrigger value="purchase" className="flex items-center gap-2">
+            <Coins className="h-4 w-4" />
+            Buy Credits
           </TabsTrigger>
           <TabsTrigger value="billing" className="flex items-center gap-2">
             <CreditCard className="h-4 w-4" />
@@ -142,19 +147,12 @@ export default function UserDashboard() {
           <TranscriptionHistory />
         </TabsContent>
 
+        <TabsContent value="purchase" className="space-y-6">
+          <PurchaseCredits />
+        </TabsContent>
+
         <TabsContent value="billing" className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <CreditBalance />
-            <Card>
-              <CardHeader>
-                <CardTitle>Payment Integration</CardTitle>
-                <CardDescription>Coming in Phase 3</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <p className="text-muted-foreground">Stripe and PayPal payment integration will be available soon.</p>
-              </CardContent>
-            </Card>
-          </div>
+          <TransactionHistory />
         </TabsContent>
 
         <TabsContent value="settings" className="space-y-6">

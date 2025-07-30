@@ -99,6 +99,7 @@ export const insertTransactionSchema = createInsertSchema(transactions).pick({
   creditsPurchased: true,
   paymentMethod: true,
   paymentId: true,
+  status: true,
 });
 
 export const insertCreditUsageSchema = createInsertSchema(creditUsage).pick({

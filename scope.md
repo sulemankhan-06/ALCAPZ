@@ -75,9 +75,10 @@ Transform the existing transcription app into a commercial platform with payment
 #### 3.1 Stripe Integration
 - [ ] Credit package options:
   - 10 credits: $9.90 (10 minutes)
+   - 25 credits: $24.75 (500 minutes)
   - 50 credits: $49.50 (50 minutes)
   - 100 credits: $99.00 (100 minutes)
-  - 500 credits: $495.00 (500 minutes)
+ 
 - [ ] One-time payment processing
 - [ ] Payment confirmation and credit allocation
 - [ ] Stripe webhook handling for payment events

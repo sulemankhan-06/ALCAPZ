@@ -13,6 +13,25 @@ import { tmpdir } from "os";
 import { v4 as uuidv4 } from "uuid";
 import multer from "multer";
 import { exec } from "child_process";
+import Stripe from "stripe";
+
+// Initialize Stripe with error handling
+let stripe: Stripe | null = null;
+if (process.env.STRIPE_SECRET_KEY) {
+  stripe = new Stripe(process.env.STRIPE_SECRET_KEY, {
+    apiVersion: "2025-06-30.basil",
+  });
+} else {
+  console.warn("STRIPE_SECRET_KEY not found. Stripe functionality will be disabled.");
+}
+
+// Credit package configurations
+const CREDIT_PACKAGES = [
+  { credits: 10, price: 990, priceId: process.env.STRIPE_10_CREDITS_PRICE_ID }, // $9.90
+  { credits: 25, price: 2475, priceId: process.env.STRIPE_25_CREDITS_PRICE_ID }, // $24.75
+  { credits: 50, price: 4950, priceId: process.env.STRIPE_50_CREDITS_PRICE_ID }, // $49.50
+  { credits: 100, price: 9900, priceId: process.env.STRIPE_100_CREDITS_PRICE_ID }, // $99.00
+];
 
 // Ensure directories exist for audio/video files
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads');
@@ -867,6 +886,182 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ 
         message: "An error occurred while streaming the video",
         error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+
+  // Get user transactions
+  app.get('/api/user/transactions', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
+    try {
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const user = await syncUserWithDatabase(req.firebaseUser);
+      const userTransactions = await storage.getUserTransactions(user.id);
+      
+      res.json(userTransactions);
+    } catch (error) {
+      console.error("Error fetching user transactions:", error);
+      res.status(500).json({ message: "Failed to fetch transactions" });
+    }
+  });
+
+  // ===============================
+  // STRIPE PAYMENT INTEGRATION
+  // ===============================
+
+  // Get available credit packages
+  app.get('/api/payment/packages', (req, res) => {
+    const packages = CREDIT_PACKAGES.map(pkg => ({
+      credits: pkg.credits,
+      price: pkg.price,
+      formattedPrice: `$${(pkg.price / 100).toFixed(2)}`,
+      pricePerCredit: `$${(pkg.price / 100 / pkg.credits).toFixed(2)}`,
+    }));
+    
+    res.json({ packages });
+  });
+
+  // Create Stripe checkout session
+  app.post('/api/payment/create-checkout-session', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
+    try {
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      if (!stripe) {
+        return res.status(500).json({ message: 'Stripe not configured' });
+      }
+
+      const { credits } = req.body;
+      
+      // Find the package
+      const creditPackage = CREDIT_PACKAGES.find(pkg => pkg.credits === credits);
+      if (!creditPackage) {
+        return res.status(400).json({ message: 'Invalid credit package' });
+      }
+
+      // Get or sync user data
+      const user = await syncUserWithDatabase(req.firebaseUser);
+
+      // Create checkout session
+      const session = await stripe.checkout.sessions.create({
+        payment_method_types: ['card'],
+        line_items: [
+          {
+            price_data: {
+              currency: 'usd',
+              product_data: {
+                name: `${creditPackage.credits} Credits`,
+                description: `${creditPackage.credits} transcription credits for Captionize AI`,
+              },
+              unit_amount: creditPackage.price,
+            },
+            quantity: 1,
+          },
+        ],
+        mode: 'payment',
+        success_url: `${process.env.VITE_APP_URL || 'http://localhost:5173'}/dashboard?payment=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${process.env.VITE_APP_URL || 'http://localhost:5173'}/dashboard?payment=cancelled`,
+        customer_email: user.email || undefined,
+        metadata: {
+          userId: user.id,
+          credits: creditPackage.credits.toString(),
+          firebaseUid: req.firebaseUser.uid,
+        },
+      });
+
+      // Create pending transaction record
+      await storage.createTransaction({
+        userId: user.id,
+        amount: (creditPackage.price / 100).toFixed(2), // Convert cents to dollars with 2 decimals
+        creditsPurchased: creditPackage.credits,
+        paymentMethod: 'stripe',
+        paymentId: session.id,
+        status: 'pending',
+      });
+
+      res.json({ sessionId: session.id, url: session.url });
+    } catch (error: any) {
+      console.error('Error creating checkout session:', error);
+      res.status(500).json({ 
+        message: 'Error creating checkout session', 
+        error: error.message 
+      });
+    }
+  });
+
+  // Verify payment and add credits
+  app.post('/api/payment/verify-session', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
+    try {
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      if (!stripe) {
+        return res.status(500).json({ message: 'Stripe not configured' });
+      }
+
+      const { sessionId } = req.body;
+      
+      if (!sessionId) {
+        return res.status(400).json({ message: 'Session ID required' });
+      }
+
+      // Retrieve the session from Stripe
+      const session = await stripe.checkout.sessions.retrieve(sessionId);
+      
+      if (!session) {
+        return res.status(404).json({ message: 'Session not found' });
+      }
+
+      // Verify the session belongs to this user
+      if (session.metadata?.firebaseUid !== req.firebaseUser.uid) {
+        return res.status(403).json({ message: 'Session does not belong to this user' });
+      }
+
+      // Check if payment was successful
+      if (session.payment_status !== 'paid') {
+        return res.status(400).json({ 
+          message: 'Payment not completed', 
+          status: session.payment_status 
+        });
+      }
+
+      // Get user and transaction
+      const user = await syncUserWithDatabase(req.firebaseUser);
+      const transaction = await storage.getTransactionByPaymentId(session.id);
+
+      if (!transaction) {
+        return res.status(404).json({ message: 'Transaction not found' });
+      }
+
+      if (transaction.status === 'completed') {
+        return res.json({ 
+          message: 'Credits already added', 
+          credits: transaction.creditsPurchased 
+        });
+      }
+
+      // Add credits to user account
+      const newCreditBalance = user.creditBalance + transaction.creditsPurchased;
+      await storage.updateUserCredits(user.id, newCreditBalance);
+
+      // Update transaction status
+      await storage.updateTransactionStatus(transaction.id, 'completed');
+
+      res.json({ 
+        message: 'Payment verified and credits added', 
+        creditsAdded: transaction.creditsPurchased,
+        newBalance: newCreditBalance
+      });
+
+    } catch (error: any) {
+      console.error('Error verifying payment:', error);
+      res.status(500).json({ 
+        message: 'Error verifying payment', 
+        error: error.message 
       });
     }
   });
