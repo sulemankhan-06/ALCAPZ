@@ -22,7 +22,22 @@ import TransactionHistory from "./TransactionHistory";
 import PurchaseCredits from "./PurchaseCredits";
 
 export default function UserDashboard() {
-  const { user, firebaseUser, logout } = useAuth();
+  const { user, firebaseUser, logout, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="container mx-auto p-6 space-y-6">
+        <Card>
+          <CardContent className="flex items-center justify-center h-32">
+            <div className="text-center">
+              <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full mx-auto mb-4" />
+              <p className="text-muted-foreground">Loading dashboard...</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   if (!user) {
     return (
@@ -30,8 +45,10 @@ export default function UserDashboard() {
         <Card>
           <CardContent className="flex items-center justify-center h-32">
             <div className="text-center">
-              <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full mx-auto mb-4" />
-              <p className="text-muted-foreground">Loading user data...</p>
+              <p className="text-muted-foreground">Unable to load user data. Please sign in again.</p>
+              <Button onClick={() => window.location.href = '/signin'} className="mt-4">
+                Sign In
+              </Button>
             </div>
           </CardContent>
         </Card>
@@ -41,10 +58,10 @@ export default function UserDashboard() {
 
   const displayName = user.firstName && user.lastName 
     ? `${user.firstName} ${user.lastName}`
-    : firebaseUser?.displayName || 'User';
+    : firebaseUser?.displayName || user.email?.split('@')[0] || 'User';
     
   const initials = displayName 
-    ? displayName.split(' ').map((n: string) => n[0]).join('').toUpperCase()
+    ? displayName.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase()
     : user.email?.[0]?.toUpperCase() || 'U';
 
   return (
@@ -69,7 +86,7 @@ export default function UserDashboard() {
                 </div>
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <Calendar className="h-4 w-4" />
-                  <span>Member since {format(new Date(user.createdAt), 'MMMM yyyy')}</span>
+                  <span>Member since {user.createdAt ? format(new Date(user.createdAt), 'MMMM yyyy') : 'Recently'}</span>
                 </div>
               </div>
             </div>
@@ -125,15 +142,33 @@ export default function UserDashboard() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
-                <Button className="w-full justify-start" variant="outline">
+                <Button 
+                  className="w-full justify-start" 
+                  variant="outline"
+                  onClick={() => window.location.href = '/'}
+                >
                   <FileText className="h-4 w-4 mr-2" />
                   Upload New Video
                 </Button>
-                <Button className="w-full justify-start" variant="outline">
+                <Button 
+                  className="w-full justify-start" 
+                  variant="outline"
+                  onClick={() => {
+                    const purchaseTab = document.querySelector('[value="purchase"]') as HTMLElement;
+                    purchaseTab?.click();
+                  }}
+                >
                   <CreditCard className="h-4 w-4 mr-2" />
                   Purchase Credits
                 </Button>
-                <Button className="w-full justify-start" variant="outline">
+                <Button 
+                  className="w-full justify-start" 
+                  variant="outline"
+                  onClick={() => {
+                    const settingsTab = document.querySelector('[value="settings"]') as HTMLElement;
+                    settingsTab?.click();
+                  }}
+                >
                   <Settings className="h-4 w-4 mr-2" />
                   Account Settings
                 </Button>
