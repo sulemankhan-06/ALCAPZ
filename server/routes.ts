@@ -182,7 +182,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const user = await storage.getUser(userId);
       if (user) {
         // Estimate file duration (rough estimate based on file size - 1MB ≈ 1 minute for audio)
-        const fs = require('fs');
         let estimatedCredits = 5; // Default estimate
         try {
           const stats = fs.statSync(filePath);
