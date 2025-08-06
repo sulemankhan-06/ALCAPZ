@@ -9,6 +9,7 @@ import Pricing from "@/components/Pricing";
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
 import { getAuth } from "firebase/auth";
+import { useAuth } from "@/hooks/useAuth";
 import { formatDuration, formatFilename } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation } from "@tanstack/react-query";
@@ -47,6 +48,7 @@ function isActiveProcessing(status: "idle" | "processing" | "completed" | "faile
 
 export default function Home() {
   const { toast } = useToast();
+  const { refreshUserData } = useAuth();
   
   // Single transcription state for URL submissions (maintains backward compatibility)
   const [transcription, setTranscription] = useState<TranscriptionState>({
@@ -235,6 +237,10 @@ export default function Home() {
                   videoUrl: data.videoUrl
                 };
                 
+                // Refresh user data to update credit balance
+                console.log(`[Polling #${pollingId}] Refreshing user data for credit balance update`);
+                refreshUserData();
+                
                 // Clear interval for this specific ID
                 clearInterval(interval);
               } else if (data.status === "failed") {
@@ -279,6 +285,11 @@ export default function Home() {
 
           if (data.status === "completed") {
             console.log(`Single transcription complete for ID ${id}`);
+            
+            // Refresh user data to update credit balance
+            console.log(`[Polling #${pollingId}] Refreshing user data for credit balance update`);
+            refreshUserData();
+            
             clearInterval(interval);
             setTranscription({
               id: data.id,

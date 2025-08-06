@@ -31,7 +31,7 @@ interface BatchFile {
 }
 
 export default function BatchUploader() {
-  const { user, firebaseUser } = useAuth();
+  const { user, firebaseUser, refreshUserData } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [files, setFiles] = useState<BatchFile[]>([]);
@@ -173,6 +173,11 @@ export default function BatchUploader() {
               ? { ...f, status: 'completed', progress: 100 }
               : f
           ));
+          
+          // Refresh user data to update credit balance
+          console.log(`[BatchUploader] Refreshing user data for credit balance update after completion of ${transcriptionId}`);
+          refreshUserData();
+          
           return;
         }
 

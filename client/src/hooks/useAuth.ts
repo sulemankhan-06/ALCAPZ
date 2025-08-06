@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
 import { User } from "firebase/auth";
 import { onAuthStateChange, logOut } from "@/lib/firebase";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import type { User as AppUser } from "@shared/schema";
 
 export function useAuth() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
 
   // Get user data from our database once Firebase user is authenticated
   const { data: appUser, refetch } = useQuery({
@@ -64,6 +65,16 @@ export function useAuth() {
     }
   };
 
+  // Function to refresh user data (for real-time credit updates)
+  const refreshUserData = async () => {
+    if (firebaseUser) {
+      // Invalidate and refetch user data
+      await queryClient.invalidateQueries({ 
+        queryKey: ["/api/auth/user", firebaseUser.uid] 
+      });
+    }
+  };
+
   return {
     firebaseUser,
     user: appUser as AppUser,
@@ -72,5 +83,6 @@ export function useAuth() {
     handleSuccessfulLogin,
     getAuthToken,
     logout,
+    refreshUserData,
   };
 }
