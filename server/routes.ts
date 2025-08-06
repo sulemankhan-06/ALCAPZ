@@ -290,8 +290,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log(`Processing ${uploadedFiles.length} uploaded files`);
       
-      // Get authenticated user
-      const user = req.firebaseUser ? await syncUserWithDatabase(req.firebaseUser) : null;
+      // Get authenticated user and check credits for multiple files
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+      
+      const user = await syncUserWithDatabase(req.firebaseUser);
+      
+      // Estimate total credits needed (5 credits per file)
+      const totalEstimatedCredits = uploadedFiles.length * 5;
+      
+      if (user.creditBalance < totalEstimatedCredits) {
+        return res.status(402).json({
+          message: `Insufficient credits. Need approximately ${totalEstimatedCredits} credits for ${uploadedFiles.length} files, but you have ${user.creditBalance}.`,
+          requiredCredits: totalEstimatedCredits,
+          currentCredits: user.creditBalance
+        });
+      }
+      
+      console.log(`User has ${user.creditBalance} credits, estimated need: ${totalEstimatedCredits} - proceeding with ${uploadedFiles.length} file transcriptions`);
       
       // Process files in parallel - each file is sent to AssemblyAI independently
       const results = await Promise.all(
@@ -365,16 +382,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Route to handle single file uploads (maintains backward compatibility)
-  app.post('/api/upload', upload.single('file'), async (req, res) => {
+  app.post('/api/upload', verifyFirebaseToken, upload.single('file'), async (req: AuthenticatedRequest, res) => {
     try {
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+      
       if (!req.file) {
         return res.status(400).json({ message: "No file uploaded" });
       }
       
       console.log(`Processing uploaded file: ${req.file.path}`);
       
+      // Get authenticated user and check credits
+      const user = await syncUserWithDatabase(req.firebaseUser);
+      
+      // Estimate duration and check credits (conservative estimate of 5 credits per file)
+      const estimatedCredits = 5;
+      
+      if (user.creditBalance < estimatedCredits) {
+        return res.status(402).json({
+          message: `Insufficient credits. Need approximately ${estimatedCredits} credits for file transcription, but you have ${user.creditBalance}.`,
+          requiredCredits: estimatedCredits,
+          currentCredits: user.creditBalance
+        });
+      }
+      
+      console.log(`User has ${user.creditBalance} credits, estimated need: ${estimatedCredits} - proceeding with file transcription`);
+      
       // Create a new transcription record to track progress
       const newTranscription = await storage.createTranscription({
+        userId: user.id,
         sourceUrl: `file://${req.file.originalname}`,
         title: `Uploaded file: ${req.file.originalname}`
       });
@@ -609,9 +647,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
   
   // Route to check transcription status
-  app.get('/api/transcribe/:id', async (req, res) => {
+  app.get('/api/transcribe/:id', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
     try {
       const transcriptionId = req.params.id;
+      
+      // Ensure user is authenticated
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
       
       // First get our stored transcription
       const storedTranscription = await storage.getTranscription(transcriptionId);
@@ -757,16 +800,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
 
         // Deduct credits from user if this transcription has a userId and hasn't been charged yet
+        console.log(`DEBUG: Starting credit deduction for transcription ${transcriptionId}, userId: ${storedTranscription.userId}, credits needed: ${actualCreditsUsed}`);
+        
         if (storedTranscription.userId && actualCreditsUsed > 0) {
           try {
             // Check if credits were already deducted (avoid double charging)
             const existingUsage = await storage.getUserCreditUsage(storedTranscription.userId);
             const alreadyCharged = existingUsage.some(usage => usage.transcriptionId === transcriptionId);
             
+            console.log(`DEBUG: Found ${existingUsage.length} existing usage records, already charged: ${alreadyCharged}`);
+            
             if (!alreadyCharged) {
               // Get current user data
               const user = await storage.getUser(storedTranscription.userId);
+              console.log(`DEBUG: User credit balance: ${user?.creditBalance || 'USER_NOT_FOUND'}`);
+              
               if (user && user.creditBalance >= actualCreditsUsed) {
+                console.log(`DEBUG: Proceeding with credit deduction: ${user.creditBalance} - ${actualCreditsUsed} = ${user.creditBalance - actualCreditsUsed}`);
+                
                 // Deduct credits from user balance
                 await storage.updateUser(storedTranscription.userId, {
                   creditBalance: user.creditBalance - actualCreditsUsed
@@ -780,17 +831,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   minutesTranscribed: (actualDurationSeconds / 60).toFixed(2)
                 });
                 
-                console.log(`Deducted ${actualCreditsUsed} credits from user ${storedTranscription.userId}. New balance: ${user.creditBalance - actualCreditsUsed}`);
+                console.log(`✅ Successfully deducted ${actualCreditsUsed} credits from user ${storedTranscription.userId}. New balance: ${user.creditBalance - actualCreditsUsed}`);
               } else {
-                console.warn(`User ${storedTranscription.userId} has insufficient credits for completed transcription ${transcriptionId}`);
+                console.warn(`❌ User ${storedTranscription.userId} has insufficient credits for completed transcription ${transcriptionId} (has: ${user?.creditBalance || 0}, needs: ${actualCreditsUsed})`);
               }
             } else {
-              console.log(`Credits already deducted for transcription ${transcriptionId}, skipping charge`);
+              console.log(`⚠️ Credits already deducted for transcription ${transcriptionId}, skipping charge`);
             }
           } catch (creditError) {
-            console.error('Error deducting credits:', creditError);
+            console.error('❌ Error deducting credits:', creditError);
             // Don't fail the entire request if credit deduction fails
           }
+        } else {
+          console.log(`⚠️ Skipping credit deduction: userId=${storedTranscription.userId}, creditsUsed=${actualCreditsUsed}`);
         }
         
         // Return complete transcription data
