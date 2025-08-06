@@ -2,6 +2,7 @@ import { useState, useRef, DragEvent, ChangeEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 
 interface FileUploaderProps {
   onUploadComplete: (transcriptionId: string) => void;
@@ -18,6 +19,7 @@ export default function FileUploader({ onUploadComplete, isProcessing, onMultipl
   const [uploadedCount, setUploadedCount] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const { firebaseUser } = useAuth();
 
   const onDragOver = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -129,8 +131,23 @@ export default function FileUploader({ onUploadComplete, isProcessing, onMultipl
       }));
     });
     
-    return new Promise((resolve, reject) => {
+    return new Promise(async (resolve, reject) => {
       const xhr = new XMLHttpRequest();
+      
+      // Get authentication token first
+      let authToken = '';
+      try {
+        if (firebaseUser) {
+          authToken = await firebaseUser.getIdToken();
+        } else {
+          reject(new Error('User not authenticated'));
+          return;
+        }
+      } catch (error) {
+        console.error('Error getting Firebase token:', error);
+        reject(new Error('Authentication failed'));
+        return;
+      }
       
       // Track upload progress for all files combined
       xhr.upload.addEventListener('progress', (event) => {
@@ -188,6 +205,11 @@ export default function FileUploader({ onUploadComplete, isProcessing, onMultipl
       };
       
       xhr.open('POST', '/api/upload/multiple', true);
+      
+      // Set headers after opening the request
+      xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
+      xhr.setRequestHeader('Accept', 'application/json');
+      
       xhr.send(formData);
     });
   };
