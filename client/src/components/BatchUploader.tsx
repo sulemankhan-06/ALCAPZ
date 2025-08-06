@@ -149,7 +149,7 @@ export default function BatchUploader() {
 
     const poll = async () => {
       try {
-        const response = await fetch(`/api/transcribe/${transcriptionId}/status`, {
+        const response = await fetch(`/api/transcribe/${transcriptionId}`, {
           headers: {
             'Authorization': `Bearer ${await firebaseUser?.getIdToken()}`,
           },

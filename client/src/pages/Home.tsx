@@ -8,6 +8,7 @@ import Results from "@/components/Results";
 import Pricing from "@/components/Pricing";
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
+import { getAuth } from "firebase/auth";
 import { formatDuration, formatFilename } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation } from "@tanstack/react-query";
@@ -161,10 +162,27 @@ export default function Home() {
     const interval = setInterval(async () => {
       try {
         console.log(`[Polling #${pollingId}] Checking status of transcription ID: ${id}`);
-        const response = await fetch(`/api/transcribe/${id}`);
+        
+        // Use authenticated request with Firebase token
+        const auth = getAuth();
+        const idToken = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+        
+        const headers: Record<string, string> = {};
+        if (idToken) {
+          headers["Authorization"] = `Bearer ${idToken}`;
+        }
+        
+        const response = await fetch(`/api/transcribe/${id}`, {
+          headers,
+          credentials: "include",
+        });
         
         if (!response.ok) {
           console.error(`[Polling #${pollingId}] Error response from server:`, response.status, response.statusText);
+          // If unauthorized, user might need to re-authenticate
+          if (response.status === 401) {
+            console.error(`[Polling #${pollingId}] Authentication failed - user may need to sign in again`);
+          }
           return;
         }
         
