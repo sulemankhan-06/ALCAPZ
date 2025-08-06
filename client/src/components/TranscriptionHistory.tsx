@@ -1,9 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { 
   Calendar, 
   Clock, 
@@ -12,11 +15,17 @@ import {
   FileText, 
   History, 
   Play,
-  Trash2
+  Trash2,
+  Search,
+  Filter,
+  FileDown
 } from "lucide-react";
 import { format } from "date-fns";
 import { useAuth } from "@/hooks/useAuth";
+import { useToast } from "@/hooks/use-toast";
 import { formatDuration } from "@/lib/utils";
+import { apiRequest } from "@/lib/queryClient";
+import { useState, useMemo } from "react";
 
 interface Transcription {
   id: string;
@@ -36,6 +45,16 @@ interface Transcription {
 
 export default function TranscriptionHistory() {
   const { user } = useAuth();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  
+  // State for search and filtering
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<string>('newest');
+  
+  // State for delete confirmation dialog
+  const [transcriptionToDelete, setTranscriptionToDelete] = useState<Transcription | null>(null);
 
   const { data: transcriptions = [], isLoading, error } = useQuery<Transcription[]>({
     queryKey: ['/api/user/transcriptions'],
@@ -43,6 +62,64 @@ export default function TranscriptionHistory() {
     refetchInterval: 10000, // Refresh every 10 seconds for processing status
     retry: 2,
   });
+
+  // Delete transcription mutation
+  const deleteTranscriptionMutation = useMutation({
+    mutationFn: async (transcriptionId: string) => {
+      const response = await apiRequest('DELETE', `/api/transcriptions/${transcriptionId}`);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/user/transcriptions'] });
+      toast({
+        title: "Success",
+        description: "Transcription deleted successfully",
+      });
+      setTranscriptionToDelete(null);
+    },
+    onError: (error) => {
+      toast({
+        variant: "destructive",
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to delete transcription",
+      });
+    },
+  });
+
+  // Filter and sort transcriptions
+  const filteredAndSortedTranscriptions = useMemo(() => {
+    let filtered = transcriptions.filter((transcription) => {
+      // Search filter
+      const matchesSearch = searchTerm === '' || 
+        transcription.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        transcription.sourceUrl.toLowerCase().includes(searchTerm.toLowerCase());
+      
+      // Status filter
+      const matchesStatus = statusFilter === 'all' || transcription.status === statusFilter;
+      
+      return matchesSearch && matchesStatus;
+    });
+
+    // Sort transcriptions
+    filtered.sort((a, b) => {
+      switch (sortBy) {
+        case 'newest':
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        case 'oldest':
+          return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+        case 'title':
+          return a.title.localeCompare(b.title);
+        case 'duration':
+          return (b.duration || 0) - (a.duration || 0);
+        case 'credits':
+          return (b.creditsUsed || 0) - (a.creditsUsed || 0);
+        default:
+          return 0;
+      }
+    });
+
+    return filtered;
+  }, [transcriptions, searchTerm, statusFilter, sortBy]);
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -57,11 +134,33 @@ export default function TranscriptionHistory() {
     }
   };
 
-  const handleDownload = (transcription: Transcription, format: 'srt' | 'vtt') => {
-    const content = format === 'srt' ? transcription.srtContent : transcription.vttContent;
+  const handleDownload = (transcription: Transcription, format: 'srt' | 'vtt' | 'txt') => {
+    let content = '';
+    let mimeType = 'text/plain';
+    
+    switch (format) {
+      case 'srt':
+        content = transcription.srtContent || '';
+        break;
+      case 'vtt':
+        content = transcription.vttContent || '';
+        mimeType = 'text/vtt';
+        break;
+      case 'txt':
+        // Convert SRT to plain text by removing timestamps
+        if (transcription.srtContent) {
+          content = transcription.srtContent
+            .replace(/^\d+$/gm, '') // Remove sequence numbers
+            .replace(/\d{2}:\d{2}:\d{2},\d{3} --> \d{2}:\d{2}:\d{2},\d{3}/gm, '') // Remove timestamps
+            .replace(/^\s*[\r\n]/gm, '') // Remove empty lines
+            .trim();
+        }
+        break;
+    }
+    
     if (!content) return;
 
-    const blob = new Blob([content], { type: 'text/plain' });
+    const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -70,6 +169,12 @@ export default function TranscriptionHistory() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const handleDeleteConfirm = () => {
+    if (transcriptionToDelete) {
+      deleteTranscriptionMutation.mutate(transcriptionToDelete.id);
+    }
   };
 
   if (isLoading) {
@@ -104,12 +209,53 @@ export default function TranscriptionHistory() {
             Transcription History
           </div>
           <Badge variant="outline">
-            {transcriptions.length} total
+            {filteredAndSortedTranscriptions.length} of {transcriptions.length}
           </Badge>
         </CardTitle>
         <CardDescription>
           Your transcriptions are automatically deleted after 7 days
         </CardDescription>
+        
+        {/* Search and Filter Controls */}
+        <div className="flex flex-col sm:flex-row gap-4 pt-4">
+          <div className="relative flex-1">
+            <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search transcriptions..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-8"
+            />
+          </div>
+          
+          <div className="flex gap-2">
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-32">
+                <Filter className="h-4 w-4 mr-1" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="processing">Processing</SelectItem>
+                <SelectItem value="failed">Failed</SelectItem>
+              </SelectContent>
+            </Select>
+            
+            <Select value={sortBy} onValueChange={setSortBy}>
+              <SelectTrigger className="w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="newest">Newest</SelectItem>
+                <SelectItem value="oldest">Oldest</SelectItem>
+                <SelectItem value="title">Title A-Z</SelectItem>
+                <SelectItem value="duration">Duration</SelectItem>
+                <SelectItem value="credits">Credits Used</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
       </CardHeader>
       <CardContent>
         <ScrollArea className="h-[400px]">
@@ -118,17 +264,34 @@ export default function TranscriptionHistory() {
               <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
               <p className="text-muted-foreground">Unable to load transcriptions</p>
             </div>
-          ) : transcriptions.length === 0 ? (
-            <div className="text-center py-8">
-              <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-              <p className="text-muted-foreground">No transcriptions yet</p>
-              <p className="text-sm text-muted-foreground">
-                Upload a video or paste a URL to get started
-              </p>
-            </div>
+          ) : filteredAndSortedTranscriptions.length === 0 ? (
+            searchTerm || statusFilter !== 'all' ? (
+              <div className="text-center py-8">
+                <Search className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                <p className="text-muted-foreground">No transcriptions match your search</p>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearchTerm('');
+                    setStatusFilter('all');
+                  }}
+                  className="mt-2"
+                >
+                  Clear filters
+                </Button>
+              </div>
+            ) : (
+              <div className="text-center py-8">
+                <FileText className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                <p className="text-muted-foreground">No transcriptions yet</p>
+                <p className="text-sm text-muted-foreground">
+                  Upload a video or paste a URL to get started
+                </p>
+              </div>
+            )
           ) : (
             <div className="space-y-4">
-              {transcriptions.map((transcription) => (
+              {filteredAndSortedTranscriptions.map((transcription) => (
                 <div key={transcription.id} className="space-y-3">
                   <div className="flex items-start justify-between">
                     <div className="space-y-1 flex-1">
@@ -199,16 +362,23 @@ export default function TranscriptionHistory() {
                               VTT
                             </Button>
                           )}
+                          {transcription.srtContent && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleDownload(transcription, 'txt')}
+                            >
+                              <FileDown className="h-3 w-3 mr-1" />
+                              TXT
+                            </Button>
+                          )}
                         </>
                       )}
                       
                       <Button
                         size="sm"
                         variant="ghost"
-                        onClick={() => {
-                          // TODO: Implement delete functionality
-                          console.log('Delete transcription:', transcription.id);
-                        }}
+                        onClick={() => setTranscriptionToDelete(transcription)}
                       >
                         <Trash2 className="h-3 w-3" />
                       </Button>
@@ -222,6 +392,30 @@ export default function TranscriptionHistory() {
           )}
         </ScrollArea>
       </CardContent>
+      
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={!!transcriptionToDelete} onOpenChange={() => setTranscriptionToDelete(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Transcription</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete "{transcriptionToDelete?.title}"? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setTranscriptionToDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteConfirm}
+              disabled={deleteTranscriptionMutation.isPending}
+            >
+              {deleteTranscriptionMutation.isPending ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

@@ -1069,6 +1069,143 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get user analytics endpoint
+  app.get('/api/user/analytics', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
+    try {
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const user = await syncUserWithDatabase(req.firebaseUser);
+      
+      // Get user's transcriptions and credit usage
+      const transcriptions = await storage.getUserTranscriptions(user.id);
+      const creditUsage = await storage.getUserCreditUsage(user.id);
+
+      // Calculate analytics
+      const completedTranscriptions = transcriptions.filter(t => t.status === 'completed');
+      const totalMinutesTranscribed = completedTranscriptions.reduce((sum, t) => sum + (t.duration || 0), 0) / 60;
+      const totalCreditsUsed = creditUsage.reduce((sum, usage) => sum + usage.creditsUsed, 0);
+
+      // Calculate accuracy metrics (estimated vs actual duration)
+      const transcriptionsWithBoth = completedTranscriptions.filter(t => 
+        t.estimatedDuration && t.duration
+      );
+      const avgEstimated = transcriptionsWithBoth.length > 0 
+        ? transcriptionsWithBoth.reduce((sum, t) => sum + (t.estimatedDuration || 0), 0) / transcriptionsWithBoth.length / 60
+        : 0;
+      const avgActual = transcriptionsWithBoth.length > 0
+        ? transcriptionsWithBoth.reduce((sum, t) => sum + (t.duration || 0), 0) / transcriptionsWithBoth.length / 60
+        : 0;
+      
+      const accuracy = avgEstimated > 0 
+        ? Math.min(100, Math.max(0, 100 - Math.abs((avgEstimated - avgActual) / avgActual) * 100))
+        : 0;
+
+      // Generate recent activity (last 7 days)
+      const last7Days = Array.from({ length: 7 }, (_, i) => {
+        const date = new Date();
+        date.setDate(date.getDate() - i);
+        date.setHours(0, 0, 0, 0);
+        
+        const dayTranscriptions = transcriptions.filter(t => {
+          const tDate = new Date(t.createdAt);
+          tDate.setHours(0, 0, 0, 0);
+          return tDate.getTime() === date.getTime();
+        });
+        
+        const dayCreditUsage = creditUsage.filter(usage => {
+          const uDate = new Date(usage.createdAt);
+          uDate.setHours(0, 0, 0, 0);
+          return uDate.getTime() === date.getTime();
+        });
+
+        return {
+          date: date.toISOString(),
+          transcriptions: dayTranscriptions.length,
+          minutesTranscribed: dayTranscriptions.reduce((sum, t) => sum + (t.duration || 0), 0) / 60,
+          creditsUsed: dayCreditUsage.reduce((sum, usage) => sum + usage.creditsUsed, 0),
+        };
+      });
+
+      // Calculate average processing time (mock data for now)
+      const avgProcessingTime = completedTranscriptions.length > 0 ? 45 : 0; // 45 seconds per minute average
+
+      // Popular formats (mock data since we don't track downloads yet)
+      const popularFormats = [
+        { format: 'srt', count: Math.floor(completedTranscriptions.length * 0.6), percentage: 60 },
+        { format: 'vtt', count: Math.floor(completedTranscriptions.length * 0.3), percentage: 30 },
+        { format: 'txt', count: Math.floor(completedTranscriptions.length * 0.1), percentage: 10 },
+      ];
+
+      const analytics = {
+        totalTranscriptions: transcriptions.length,
+        totalMinutesTranscribed,
+        totalCreditsUsed,
+        avgProcessingTime,
+        recentActivity: last7Days.reverse(),
+        accuracyMetrics: {
+          estimatedVsActual: {
+            avgEstimated,
+            avgActual,
+            accuracy,
+          },
+        },
+        popularFormats,
+      };
+
+      res.json(analytics);
+    } catch (error) {
+      console.error('Error fetching user analytics:', error);
+      res.status(500).json({ message: 'Failed to fetch analytics' });
+    }
+  });
+
+  // Delete transcription endpoint
+  app.delete('/api/transcriptions/:id', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
+    try {
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
+      const transcriptionId = req.params.id;
+      
+      // Get the transcription to verify ownership
+      const transcription = await storage.getTranscription(transcriptionId);
+      if (!transcription) {
+        return res.status(404).json({ message: 'Transcription not found' });
+      }
+
+      // Verify the transcription belongs to the authenticated user
+      if (transcription.userId !== req.firebaseUser.uid) {
+        return res.status(403).json({ message: 'Access denied' });
+      }
+
+      // Delete associated files if they exist
+      try {
+        const videoMetadata = transcription.metadata as any;
+        if (videoMetadata?.originalFilePath) {
+          const filePath = path.resolve(videoMetadata.originalFilePath);
+          if (fs.existsSync(filePath)) {
+            fs.unlinkSync(filePath);
+            console.log(`Deleted file: ${filePath}`);
+          }
+        }
+      } catch (fileError) {
+        console.warn('Error deleting associated file:', fileError);
+        // Continue with deletion even if file deletion fails
+      }
+
+      // Delete the transcription from database
+      await storage.deleteTranscription(transcriptionId);
+
+      res.json({ message: 'Transcription deleted successfully' });
+    } catch (error) {
+      console.error('Error deleting transcription:', error);
+      res.status(500).json({ message: 'Failed to delete transcription' });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

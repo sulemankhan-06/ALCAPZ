@@ -2,6 +2,7 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import URLInput from "@/components/URLInput";
 import FileUploader from "@/components/FileUploader";
+import BatchUploader from "@/components/BatchUploader";
 import ProcessingSteps from "@/components/ProcessingSteps";
 import Results from "@/components/Results";
 import Pricing from "@/components/Pricing";
@@ -464,9 +465,10 @@ export default function Home() {
                   {/* Form Inputs - Only show when idle */}
                   {transcription.status === "idle" && !showMultipleView ? (
                     <Tabs defaultValue="url" className="mb-0">
-                      <TabsList className="grid w-full grid-cols-2">
+                      <TabsList className="grid w-full grid-cols-3">
                         <TabsTrigger value="url">From URL</TabsTrigger>
-                        <TabsTrigger value="file">Upload File</TabsTrigger>
+                        <TabsTrigger value="file">Single File</TabsTrigger>
+                        <TabsTrigger value="batch">Batch Upload</TabsTrigger>
                       </TabsList>
                       
                       {/* Define a local variable to satisfy TypeScript */}
@@ -490,6 +492,9 @@ export default function Home() {
                                 }}
                                 isProcessing={isProcessingNow} 
                               />
+                            </TabsContent>
+                            <TabsContent value="batch" className="mt-4">
+                              <BatchUploader />
                             </TabsContent>
                           </>
                         );

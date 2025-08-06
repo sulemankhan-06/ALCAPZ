@@ -6,7 +6,7 @@ Transform the existing transcription app into a commercial platform with payment
 ## Business Model Specifications
 - **Pricing**: $0.99 = 1 credit = 1 minute of transcription
 - **No subscription tiers**: Single tier with pay-per-use credits
-- **Payment methods**: Stripe and PayPal for credit purchases
+- **Payment methods**: Stripefor credit purchases
 - **Admin access**: 2 admin users with equal permissions
 - **Theme**: Dark theme with neon blue/purple accents
 
@@ -42,7 +42,6 @@ Transform the existing transcription app into a commercial platform with payment
 #### 1.3 Environment & SDK Setup
 - ✅ Essential API keys configured (ASSEMBLY_AI_API_KEY, RAPID_API_KEY, Firebase keys)
 - ⚠️ Stripe API keys needed (STRIPE_SECRET_KEY, VITE_STRIPE_PUBLIC_KEY)
-- ⚠️ PayPal API keys needed (PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET)
 - ✅ Stripe SDK installed and ready for configuration
 - ✅ PayPal SDK installed and ready for configuration
 
@@ -51,8 +50,7 @@ Transform the existing transcription app into a commercial platform with payment
 #### 2.1 Credit Management System
 - ✅ Implement credit balance tracking per user
 - ✅ Create credit deduction logic (1 credit per minute of audio) - Backend ready
-- ⚠️ Build credit purchase flow with Stripe integration - Pending API keys
-- ⚠️ Add credit purchase flow with PayPal integration - Pending API keys
+-  Build credit purchase flow with Stripe integration - Pending API keys
 - ✅ Implement insufficient credit handling - Backend ready
 
 #### 2.2 Enhanced User Profile
@@ -84,13 +82,7 @@ Transform the existing transcription app into a commercial platform with payment
 - [ ] Stripe webhook handling for payment events
 - [ ] Transaction receipt generation
 
-#### 3.2 PayPal Integration
-- [ ] PayPal checkout for credit purchases
-- [ ] Order creation and capture flows
-- [ ] PayPal webhook integration
-- [ ] Unified transaction logging for both payment methods
-
-#### 3.3 Payment Security & Validation
+#### 3.2 Payment Security & Validation
 - [ ] Webhook signature verification
 - [ ] Idempotency handling for payments
 - [ ] Error handling and retry logic
@@ -100,7 +92,7 @@ Transform the existing transcription app into a commercial platform with payment
 
 #### 4.1 Credit-Based Processing
 - [ ] Pre-flight credit check before transcription
-- [ ] Real-time credit deduction based on actual duration
+- [ ] Real-time credit deduction after the transcription based on actual duration
 - [ ] Processing queue management based on credit availability
 - [ ] Enhanced error handling for insufficient credits
 
@@ -109,7 +101,7 @@ Transform the existing transcription app into a commercial platform with payment
 - [ ] Transcription search and filtering
 - [ ] Batch transcription support (multiple files)
 - [ ] Enhanced export options (SRT, VTT, TXT)
-- [ ] Auto-deletion after 7 days with user notification
+- [ ] Auto-deletion after 7 days
 
 #### 4.3 Usage Analytics
 - [ ] Track transcription duration vs estimated duration

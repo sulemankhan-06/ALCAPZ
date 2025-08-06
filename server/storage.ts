@@ -22,6 +22,7 @@ export interface IStorage {
   createTranscription(transcription: Partial<InsertTranscription>): Promise<Transcription>;
   updateTranscription(id: string, data: Partial<Transcription>): Promise<Transcription>;
   getUserTranscriptions(userId: string): Promise<Transcription[]>;
+  deleteTranscription(id: string): Promise<void>;
   
   // Transaction methods
   createTransaction(transaction: InsertTransaction): Promise<Transaction>;
@@ -192,6 +193,11 @@ export class DatabaseStorage implements IStorage {
   async isAdminUser(email: string): Promise<boolean> {
     const [admin] = await db.select().from(adminUsers).where(eq(adminUsers.email, email));
     return !!admin;
+  }
+
+  // Delete transcription method
+  async deleteTranscription(id: string): Promise<void> {
+    await db.delete(transcriptions).where(eq(transcriptions.id, id));
   }
 }
 

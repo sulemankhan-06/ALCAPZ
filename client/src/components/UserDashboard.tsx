@@ -20,6 +20,7 @@ import CreditBalance from "./CreditBalance";
 import TranscriptionHistory from "./TranscriptionHistory";
 import TransactionHistory from "./TransactionHistory";
 import PurchaseCredits from "./PurchaseCredits";
+import UsageAnalytics from "./UsageAnalytics";
 
 export default function UserDashboard() {
   const { user, firebaseUser, logout, isLoading } = useAuth();
@@ -28,7 +29,7 @@ export default function UserDashboard() {
   const getInitialTab = () => {
     const urlParams = new URLSearchParams(window.location.search);
     const tab = urlParams.get('tab');
-    const validTabs = ['overview', 'transcriptions', 'purchase', 'billing', 'settings'];
+    const validTabs = ['overview', 'transcriptions', 'purchase', 'billing', 'analytics', 'settings'];
     return validTabs.includes(tab || '') ? tab! : 'overview';
   };
 
@@ -132,6 +133,10 @@ export default function UserDashboard() {
             <CreditCard className="h-4 w-4" />
             Billing
           </TabsTrigger>
+          <TabsTrigger value="analytics" className="flex items-center gap-2">
+            <BarChart3 className="h-4 w-4" />
+            Analytics
+          </TabsTrigger>
           <TabsTrigger value="settings" className="flex items-center gap-2">
             <Settings className="h-4 w-4" />
             Settings
@@ -197,6 +202,10 @@ export default function UserDashboard() {
 
         <TabsContent value="billing" className="space-y-6">
           <TransactionHistory />
+        </TabsContent>
+
+        <TabsContent value="analytics" className="space-y-6">
+          <UsageAnalytics />
         </TabsContent>
 
         <TabsContent value="settings" className="space-y-6">
