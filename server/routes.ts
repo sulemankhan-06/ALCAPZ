@@ -807,7 +807,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
 
         // Deduct credits from user if this transcription has a userId and hasn't been charged yet
-        console.log(`DEBUG: Starting credit deduction for transcription ${transcriptionId}, userId: ${storedTranscription.userId}, credits needed: ${actualCreditsUsed}`);
+        console.log(`DEBUG: Starting credit deduction for transcription ${transcriptionId}`);
+        console.log(`DEBUG: Transcription userId: ${storedTranscription.userId}`);
+        console.log(`DEBUG: Credits needed: ${actualCreditsUsed}`);
+        console.log(`DEBUG: Audio duration: ${actualDurationSeconds} seconds`);
         
         if (storedTranscription.userId && actualCreditsUsed > 0) {
           try {
@@ -839,6 +842,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 });
                 
                 console.log(`✅ Successfully deducted ${actualCreditsUsed} credits from user ${storedTranscription.userId}. New balance: ${user.creditBalance - actualCreditsUsed}`);
+                
+                // Verify the credit deduction was successful by re-fetching the user
+                const verifyUser = await storage.getUser(storedTranscription.userId);
+                console.log(`✅ Verification: User ${storedTranscription.userId} credit balance after deduction: ${verifyUser?.creditBalance}`);
               } else {
                 console.warn(`❌ User ${storedTranscription.userId} has insufficient credits for completed transcription ${transcriptionId} (has: ${user?.creditBalance || 0}, needs: ${actualCreditsUsed})`);
               }
