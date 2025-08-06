@@ -177,6 +177,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
   async function processFileTranscription(filePath: string, fileName: string, userId?: string) {
     console.log(`[processFileTranscription] Starting processing for file: ${fileName}, path: ${filePath}`);
     
+    // Pre-flight credit check for authenticated users
+    if (userId) {
+      const user = await storage.getUser(userId);
+      if (user) {
+        // Estimate file duration (rough estimate based on file size - 1MB ≈ 1 minute for audio)
+        const fs = require('fs');
+        let estimatedCredits = 5; // Default estimate
+        try {
+          const stats = fs.statSync(filePath);
+          const fileSizeMB = stats.size / (1024 * 1024);
+          estimatedCredits = Math.max(1, Math.ceil(fileSizeMB / 2)); // Rough estimate: 2MB per minute
+        } catch (error) {
+          console.warn('Could not estimate file duration from size:', error);
+        }
+
+        if (user.creditBalance < estimatedCredits) {
+          throw new Error(`Insufficient credits. Need ${estimatedCredits} credits, but user has ${user.creditBalance}.`);
+        }
+        console.log(`User has ${user.creditBalance} credits, estimated need: ${estimatedCredits} - proceeding with file transcription`);
+      }
+    }
+    
     // Create a new transcription record to track progress
     const newTranscription = await storage.createTranscription({
       userId: userId || null,
@@ -440,8 +462,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
   // Route to handle transcription requests
-  app.post('/api/transcribe', async (req, res) => {
+  app.post('/api/transcribe', verifyFirebaseToken, async (req: AuthenticatedRequest, res) => {
     try {
+      if (!req.firebaseUser) {
+        return res.status(401).json({ message: 'Unauthorized' });
+      }
+
       // Validate URL
       const validateUrl = urlSchema.safeParse(req.body);
       
@@ -451,11 +477,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const { url } = validateUrl.data;
       console.log(`Processing transcription request for URL: ${url}`);
+
+      // Get user from database
+      const user = await syncUserWithDatabase(req.firebaseUser);
+      
+      // Pre-flight credit check - estimate duration first
+      let estimatedCredits = 5; // Default estimate
+      try {
+        const metadata = await downloadAudioFromUrl(url, ''); 
+        estimatedCredits = Math.ceil((metadata?.duration || 300) / 60);
+      } catch (error) {
+        console.warn('Could not estimate duration, using default:', error);
+      }
+
+      // Check if user has enough credits
+      if (user.creditBalance < estimatedCredits) {
+        return res.status(402).json({
+          message: `Insufficient credits. Need ${estimatedCredits} credits, but you have ${user.creditBalance}.`,
+          requiredCredits: estimatedCredits,
+          currentCredits: user.creditBalance
+        });
+      }
+
+      console.log(`User has ${user.creditBalance} credits, estimated need: ${estimatedCredits} - proceeding with transcription`);
       
       // Create a new transcription record first to track progress
       const newTranscription = await storage.createTranscription({
+        userId: user.id,
         sourceUrl: url,
-        title: "Processing..."
+        title: "Processing...",
+        estimatedDuration: Math.floor((estimatedCredits * 60)) // Store estimated duration in seconds
       });
       
       // Download audio using RapidAPI only
@@ -689,6 +740,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         }
         
+        // Calculate actual duration and credits used
+        const actualDurationSeconds = transcriptionResult.audio_duration || storedTranscription.duration || 0;
+        const actualCreditsUsed = Math.ceil(actualDurationSeconds / 60); // Round up to nearest minute
+        
         // Update our stored transcription
         const updatedTranscription = await storage.updateTranscription(transcriptionId, {
           status: "completed",
@@ -697,8 +752,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
           srtContent,
           vttContent: vttContent || undefined, // Only set if we got valid VTT
           title: transcriptionResult.text?.substring(0, 40) + "..." || storedTranscription.title,
-          duration: transcriptionResult.audio_duration || storedTranscription.duration
+          duration: actualDurationSeconds,
+          creditsUsed: actualCreditsUsed
         });
+
+        // Deduct credits from user if this transcription has a userId and hasn't been charged yet
+        if (storedTranscription.userId && actualCreditsUsed > 0) {
+          try {
+            // Check if credits were already deducted (avoid double charging)
+            const existingUsage = await storage.getUserCreditUsage(storedTranscription.userId);
+            const alreadyCharged = existingUsage.some(usage => usage.transcriptionId === transcriptionId);
+            
+            if (!alreadyCharged) {
+              // Get current user data
+              const user = await storage.getUser(storedTranscription.userId);
+              if (user && user.creditBalance >= actualCreditsUsed) {
+                // Deduct credits from user balance
+                await storage.updateUser(storedTranscription.userId, {
+                  creditBalance: user.creditBalance - actualCreditsUsed
+                });
+                
+                // Record credit usage
+                await storage.createCreditUsage({
+                  userId: storedTranscription.userId,
+                  transcriptionId: transcriptionId,
+                  creditsUsed: actualCreditsUsed,
+                  minutesTranscribed: (actualDurationSeconds / 60).toFixed(2)
+                });
+                
+                console.log(`Deducted ${actualCreditsUsed} credits from user ${storedTranscription.userId}. New balance: ${user.creditBalance - actualCreditsUsed}`);
+              } else {
+                console.warn(`User ${storedTranscription.userId} has insufficient credits for completed transcription ${transcriptionId}`);
+              }
+            } else {
+              console.log(`Credits already deducted for transcription ${transcriptionId}, skipping charge`);
+            }
+          } catch (creditError) {
+            console.error('Error deducting credits:', creditError);
+            // Don't fail the entire request if credit deduction fails
+          }
+        }
         
         // Return complete transcription data
         return res.status(200).json({

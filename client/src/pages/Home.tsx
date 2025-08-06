@@ -12,6 +12,7 @@ import { formatDuration, formatFilename } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useMutation } from "@tanstack/react-query";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 
 export type TranscriptionState = {
   id?: string;
@@ -111,17 +112,36 @@ export default function Home() {
         });
       }
     },
-    onError: (error) => {
+    onError: (error: any) => {
       setTranscription(prev => ({
         ...prev,
         status: "failed",
         error: error instanceof Error ? error.message : "Failed to process URL"
       }));
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: error instanceof Error ? error.message : "Failed to process URL",
-      });
+      
+      // Handle insufficient credits error specifically
+      if (error?.status === 402 || (error instanceof Error && error.message.includes('Insufficient credits'))) {
+        toast({
+          variant: "destructive",
+          title: "Insufficient Credits",
+          description: error instanceof Error ? error.message : "You don't have enough credits for this transcription.",
+          action: (
+            <Button 
+              variant="outline" 
+              size="sm"
+              onClick={() => window.location.href = '/dashboard?tab=purchase'}
+            >
+              Buy Credits
+            </Button>
+          )
+        });
+      } else {
+        toast({
+          variant: "destructive",
+          title: "Error",
+          description: error instanceof Error ? error.message : "Failed to process URL",
+        });
+      }
     }
   });
 

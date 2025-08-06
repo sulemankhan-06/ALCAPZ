@@ -76,6 +76,20 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
+  async updateUser(id: string, data: Partial<User>): Promise<User> {
+    const [user] = await db
+      .update(users)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(users.id, id))
+      .returning();
+    
+    if (!user) {
+      throw new Error(`User with ID ${id} not found`);
+    }
+    
+    return user;
+  }
+
   // Transcription methods
   async getTranscription(id: string): Promise<Transcription | undefined> {
     const [transcription] = await db.select().from(transcriptions).where(eq(transcriptions.id, id));
