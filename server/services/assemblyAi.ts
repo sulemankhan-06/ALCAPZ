@@ -38,8 +38,7 @@ const getAuthHeaders = (contentType?: string): Record<string, string> => {
 async function uploadAudioFile(filePath: string): Promise<string> {
   try {
     const fileContent = fs.readFileSync(filePath);
-
-    console.log("File Content:", fileContent);
+    console.log(`[uploadAudioFile] File read successfully, size: ${fileContent.length} bytes`);
 
     const response = await fetch(`${ASSEMBLY_AI_API_URL}/upload`, {
       method: "POST",
@@ -63,6 +62,7 @@ async function uploadAudioFile(filePath: string): Promise<string> {
  * Submit an audio file for transcription
  */
 export async function transcribeAudio(filePath: string): Promise<string> {
+  console.log(`[transcribeAudio] Starting transcription for file: ${filePath}`);
   try {
     console.log(`[AssemblyAI] Starting transcription process for file: ${filePath}`);
     

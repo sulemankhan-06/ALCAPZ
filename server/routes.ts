@@ -177,6 +177,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   async function processFileTranscription(filePath: string, fileName: string, userId?: string) {
     console.log(`[processFileTranscription] Starting processing for file: ${fileName}, path: ${filePath}`);
     
+    // Check if file exists and is accessible
+    if (!fs.existsSync(filePath)) {
+      console.error(`[processFileTranscription] File not found: ${filePath}`);
+      throw new Error(`File not found: ${fileName}`);
+    }
+    
     // Pre-flight credit check for authenticated users
     if (userId) {
       const user = await storage.getUser(userId);
@@ -187,6 +193,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const stats = fs.statSync(filePath);
           const fileSizeMB = stats.size / (1024 * 1024);
           estimatedCredits = Math.max(1, Math.ceil(fileSizeMB / 2)); // Rough estimate: 2MB per minute
+          console.log(`[processFileTranscription] File ${fileName} size: ${fileSizeMB.toFixed(2)}MB, estimated credits: ${estimatedCredits}`);
         } catch (error) {
           console.warn('Could not estimate file duration from size:', error);
         }
@@ -216,6 +223,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     console.log(`[processFileTranscription] Sending file to AssemblyAI for transcription: ${filePath}`);
     
     try {
+      console.log(`[processFileTranscription] About to call transcribeAudio for ${fileName} at ${filePath}`);
       const transcriptionId = await transcribeAudio(filePath);
       console.log(`[processFileTranscription] Successfully got AssemblyAI ID: ${transcriptionId} for ${fileName}`);
       
