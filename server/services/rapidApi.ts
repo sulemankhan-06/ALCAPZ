@@ -71,56 +71,78 @@ export async function downloadAudioFromUrl(
 
     console.log(`[RapidAPI] Found ${apiResponse.medias.length} media options`);
 
-    // Step 3: Find audio media items
-    const audioItems = apiResponse.medias.filter(
+    // Step 3: Log the medias array for debugging
+    console.log(`[RapidAPI] Available medias:`, JSON.stringify(apiResponse.medias.map(m => ({
+      type: m.type,
+      extension: m.extension,
+      quality: m.quality,
+      hasUrl: !!m.url
+    })), null, 2));
+
+    // Step 4: Find audio media items with flexible matching
+    let audioItems = apiResponse.medias.filter(
       (media: MediaItem) => 
-        media.type === 'audio' && 
-        media.url && 
-        media.extension
+        media.type && 
+        media.type.toLowerCase().includes('audio') && 
+        media.url
     );
 
-    console.log(`[RapidAPI] Found ${audioItems.length} audio options`);
+    console.log(`[RapidAPI] Found ${audioItems.length} audio-type options`);
 
-    // Step 4: Select the best audio format
+    // Step 5: Select the best audio format
     let selectedAudio: MediaItem;
 
     if (audioItems.length > 0) {
       // Prefer MP3, then M4A, then any other audio format
-      selectedAudio = audioItems.find(audio => audio.extension.toLowerCase() === 'mp3') ||
-                     audioItems.find(audio => audio.extension.toLowerCase() === 'm4a') ||
+      selectedAudio = audioItems.find(audio => audio.extension && audio.extension.toLowerCase() === 'mp3') ||
+                     audioItems.find(audio => audio.extension && audio.extension.toLowerCase() === 'm4a') ||
+                     audioItems.find(audio => audio.extension && audio.extension.toLowerCase().includes('audio')) ||
                      audioItems[0];
+      
+      console.log(`[RapidAPI] Selected audio format: ${selectedAudio.extension || 'unknown'} (type: ${selectedAudio.type})`);
     } else {
-      console.log("[RapidAPI] No audio-only options found, looking for video with audio");
+      console.log("[RapidAPI] No audio-type options found, looking for video with audio");
       
       // Fallback: Find video formats that likely contain audio
       const videoItems = apiResponse.medias.filter(
         (media: MediaItem) => 
-          media.type === 'video' && 
-          media.url && 
-          media.extension
+          media.type && 
+          (media.type.toLowerCase().includes('video') || media.type.toLowerCase().includes('mp4')) && 
+          media.url
       );
 
-      if (videoItems.length === 0) {
-        throw new Error("No downloadable media found in the response");
-      }
+      if (videoItems.length > 0) {
+        // Sort by quality (prefer lower quality for faster download when extracting audio)
+        const sortedVideoItems = videoItems.sort((a, b) => {
+          if (a.quality && b.quality) {
+            const qualityA = parseInt(a.quality.replace('p', '')) || 720;
+            const qualityB = parseInt(b.quality.replace('p', '')) || 720;
+            return qualityA - qualityB; // Ascending order (lower quality first)
+          }
+          return 0;
+        });
 
-      // Sort by quality (prefer lower quality for faster download when extracting audio)
-      const sortedVideoItems = videoItems.sort((a, b) => {
-        if (a.quality && b.quality) {
-          const qualityA = parseInt(a.quality.replace('p', '')) || 720;
-          const qualityB = parseInt(b.quality.replace('p', '')) || 720;
-          return qualityA - qualityB; // Ascending order (lower quality first)
+        selectedAudio = sortedVideoItems[0];
+        console.log(`[RapidAPI] Using video format for audio extraction: ${selectedAudio.extension || 'unknown'} (${selectedAudio.quality || 'unknown quality'})`);
+      } else {
+        console.log("[RapidAPI] No video options found, using first available media");
+        
+        // Final fallback: Use the first available media with a valid URL
+        const availableItems = apiResponse.medias.filter(media => media.url);
+        
+        if (availableItems.length === 0) {
+          console.error("[RapidAPI] No media items with valid URLs found");
+          throw new Error("No downloadable media found in the response");
         }
-        return 0;
-      });
-
-      selectedAudio = sortedVideoItems[0];
-      console.log(`[RapidAPI] Using video format for audio extraction: ${selectedAudio.extension} (${selectedAudio.quality || 'unknown quality'})`);
+        
+        selectedAudio = availableItems[0];
+        console.log(`[RapidAPI] Using first available media: ${selectedAudio.extension || 'unknown'} (type: ${selectedAudio.type})`);
+      }
     }
 
-    console.log(`[RapidAPI] Selected format: ${selectedAudio.extension} (type: ${selectedAudio.type})`);
+    console.log(`[RapidAPI] Selected format: ${selectedAudio.extension || 'unknown'} (type: ${selectedAudio.type})`);
 
-    // Step 5: Download the selected media file
+    // Step 6: Download the selected media file
     if (!outputPath) {
       // If no output path provided, just return metadata for estimation
       return {
@@ -142,7 +164,7 @@ export async function downloadAudioFromUrl(
       throw new Error("Download response body is null");
     }
 
-    // Step 6: Save the file
+    // Step 7: Save the file
     const parentDir = path.dirname(outputPath);
     if (!fs.existsSync(parentDir)) {
       fs.mkdirSync(parentDir, { recursive: true });
@@ -153,7 +175,7 @@ export async function downloadAudioFromUrl(
 
     console.log(`[RapidAPI] Successfully saved media to: ${outputPath}`);
 
-    // Step 7: Return metadata
+    // Step 8: Return metadata
     return {
       title: apiResponse.title || "Video Transcription",
       duration: apiResponse.duration,
