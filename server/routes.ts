@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { verifyFirebaseToken, syncUserWithDatabase, type AuthenticatedRequest } from "./firebaseAuth";
 import { z } from "zod";
 import { urlSchema } from "../shared/schema";
-import { downloadAudioFromUrl } from "./services/rapidApi";
+import { downloadAudioFromUrl, downloadAndTranscribeFromUrl } from "./services/rapidApi";
 import { transcribeAudio, getTranscriptionStatus, getTranscriptionSrt, getTranscriptionVtt } from "./services/assemblyAi";
 // No longer need the formatter as we now use AssemblyAI's SRT endpoint directly
 import fs from "fs";
@@ -554,82 +554,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
         estimatedDuration: Math.floor((estimatedCredits * 60)) // Store estimated duration in seconds
       });
       
-      // Download audio using RapidAPI only
-      console.log(`Downloading audio from ${url} using RapidAPI`);
-      const fileId = uuidv4();
-      const outputExt = 'mp3';
-      const outputPath = path.join(UPLOADS_DIR, `${fileId}.${outputExt}`);
-      let metadata;
+      // Stream directly to AssemblyAI for transcription (no local file saving)
+      let transcriptionId: string;
+      let metadata: any;
+      
       try {
-        metadata = await downloadAudioFromUrl(url, outputPath);
+        const result = await downloadAndTranscribeFromUrl(url);
+        transcriptionId = result.transcriptionId;
+        metadata = result.metadata;
       } catch (err) {
+        console.error("Direct transcription failed:", err);
         await storage.updateTranscription(newTranscription.id, {
           status: "failed",
-          error: "Failed to extract audio from the provided URL"
+          error: "Failed to extract and transcribe audio from the provided URL. Please check the link or try another."
         });
-        return res.status(400).json({ 
-          message: "Failed to extract audio from the provided URL" 
-        });
+        return res.status(400).json({ message: "Failed to extract and transcribe audio from the provided URL." });
       }
-      if (!metadata || !fs.existsSync(outputPath)) {
-        await storage.updateTranscription(newTranscription.id, {
-          status: "failed",
-          error: "Failed to extract audio from the provided URL"
-        });
-        return res.status(400).json({ 
-          message: "Failed to extract audio from the provided URL" 
-        });
-      }
-      // Update transcription with metadata
+
+      // Update transcription with metadata and AssemblyAI ID
       await storage.updateTranscription(newTranscription.id, {
         title: metadata.title || "Video Transcription",
         duration: metadata.duration,
-        progress: 33 // Indicate progress after audio extraction
+        metadata: { assemblyAiId: transcriptionId },
+        progress: 66 // Indicate progress after successful transcription submission
       });
-      // Second step: Send audio to AssemblyAI for transcription
-      console.log(`Sending audio to AssemblyAI for transcription`);
-      try {
-        const transcriptionId = await transcribeAudio(outputPath);
-        await storage.updateTranscription(newTranscription.id, {
-          metadata: { assemblyAiId: transcriptionId },
-          progress: 66 // Indicate progress after submission to AssemblyAI
-        });
-      } catch (apiError: any) {
-        console.error('Error with AssemblyAI transcription:', apiError);
-        
-        // Handle authorization issues
-        if (apiError.message && (
-            apiError.message.includes('authorization') || 
-            apiError.message.includes('Unauthorized') || 
-            apiError.message.includes('API key')
-          )) {
-          await storage.updateTranscription(newTranscription.id, {
-            status: "failed",
-            error: "Authorization failed with transcription service. Please check API key."
-          });
-          
-          res.status(401).json({ 
-            message: "Authorization failed with transcription service. Please check API key.",
-            id: newTranscription.id,
-            status: "failed"
-          });
-          return;
-        }
-        
-        // Handle other API errors
-        await storage.updateTranscription(newTranscription.id, {
-          status: "failed",
-          error: `Transcription service error: ${apiError.message || 'Unknown error'}`
-        });
-        
-        res.status(500).json({ 
-          message: "Failed to process audio with transcription service",
-          error: apiError.message || 'Unknown error',
-          id: newTranscription.id,
-          status: "failed"
-        });
-        return;
-      }
       
       // Return the transcription ID and initial status
       res.status(200).json({
