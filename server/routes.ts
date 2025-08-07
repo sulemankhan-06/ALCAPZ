@@ -148,11 +148,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: 'URL is required' });
       }
 
-      // For now, we'll estimate based on video metadata
-      // Using RapidAPI Social Download All in One service to get metadata
+      // For now, we'll estimate based on reasonable defaults
+      // Direct streaming approach doesn't support dry-run metadata fetching
       try {
-        const metadata = await downloadAudioFromUrl(url, ''); // without dry run
-        const estimatedDuration = metadata?.duration || 300; // default 5 minutes if unknown
+        // Use a conservative estimate since we can't pre-fetch metadata
+        const estimatedDuration = 300; // default 5 minutes estimate
         const estimatedCredits = Math.ceil(estimatedDuration / 60); // round up to nearest minute
 
         res.json({
@@ -526,14 +526,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get user from database
       const user = await syncUserWithDatabase(req.firebaseUser);
       
-      // Pre-flight credit check - estimate duration first
-      let estimatedCredits = 5; // Default estimate
-      try {
-        const metadata = await downloadAudioFromUrl(url, ''); 
-        estimatedCredits = Math.ceil((metadata?.duration || 300) / 60);
-      } catch (error) {
-        console.warn('Could not estimate duration, using default:', error);
-      }
+      // Pre-flight credit check - use conservative estimate
+      let estimatedCredits = 5; // Default conservative estimate for direct streaming
+      // Note: Direct streaming approach doesn't support pre-fetching metadata
+      // Actual credit usage will be calculated after transcription completes
 
       // Check if user has enough credits
       if (user.creditBalance < estimatedCredits) {
@@ -588,9 +584,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         title: metadata.title || "Video Transcription"
       });
       
-      // Clean up temporary file
-      console.log(`Cleaning up temporary file ${outputPath}`);
-      // cleanupFile(outputPath); // No longer needed for URL-based flows
+      // No file cleanup needed for direct streaming approach
       
     } catch (error) {
       console.error('Error processing transcription request:', error);
