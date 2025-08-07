@@ -149,7 +149,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // For now, we'll estimate based on video metadata
-      // In the future, this could use yt-dlp to get actual duration
+      // Using RapidAPI Social Download All in One service to get metadata
       try {
         const metadata = await downloadAudioFromUrl(url, ''); // without dry run
         const estimatedDuration = metadata?.duration || 300; // default 5 minutes if unknown

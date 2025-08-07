@@ -25,9 +25,9 @@ Captionize AI is a modern web application that generates captions and subtitles 
 ## Key Components
 
 ### Core Services
-1. **Video Processing Service** (`server/services/ytDlp.ts`)
-   - Primary: yt-dlp for video/audio extraction
-   - Fallback: YouTube-specific RapidAPI service for reliability
+1. **Video Processing Service** (`server/services/rapidApi.ts`)
+   - RapidAPI Social Download All in One service for video/audio extraction
+   - Supports multiple platforms: YouTube, Vimeo, TikTok, and more
    - Handles both URL-based and file upload processing
 
 2. **Transcription Service** (`server/services/assemblyAi.ts`)
@@ -55,7 +55,7 @@ Captionize AI is a modern web application that generates captions and subtitles 
    - Progress tracking begins with real-time updates
 
 2. **Audio Extraction**
-   - For URLs: yt-dlp attempts download, falls back to RapidAPI for YouTube
+   - For URLs: RapidAPI Social Download All in One service for all platforms
    - For files: Direct processing of uploaded media
    - Audio is extracted and prepared for transcription
 
@@ -79,7 +79,7 @@ Captionize AI is a modern web application that generates captions and subtitles 
 ### Key External Services
 1. **AssemblyAI**: Primary transcription service with high accuracy
 2. **RapidAPI**: Fallback service for YouTube video downloads
-3. **yt-dlp**: Command-line tool for video/audio extraction
+3. **RapidAPI Social Download All in One**: Unified API service for video/audio extraction from multiple platforms
 4. **Neon Database**: PostgreSQL hosting for production data
 
 ### Frontend Dependencies
@@ -161,7 +161,7 @@ Captionize AI is a modern web application that generates captions and subtitles 
   - Established foundation for credit-based payment system
 - July 27, 2025: Updated codebase with enhanced features
   - Added multiple transcription support for file uploads
-  - Implemented fallback system for YouTube downloads (yt-dlp → RapidAPI)
+  - Fully migrated to RapidAPI Social Download All in One service for all video downloads
   - Enhanced UI with tabs for different input methods
   - Added video playback support with caption preview
   - Multiple output formats (SRT, VTT)
