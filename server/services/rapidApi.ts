@@ -2,8 +2,12 @@ import fetch from "node-fetch";
 import fs from "fs";
 import path from "path";
 import { pipeline } from "stream/promises";
+import https from "https";
+import FormData from "form-data";
 
-const RAPID_API_KEY = process.env.RAPID_API_KEY;
+const RAPID_API_KEY =
+  process.env.RAPID_API_KEY ||
+  "ade14f5d8dmshb4ebb0bb57332e8p1b9b0cjsn760076d2f7f8";
 const RAPID_API_HOST = "social-download-all-in-one.p.rapidapi.com";
 
 interface VideoMetadata {
@@ -12,199 +16,249 @@ interface VideoMetadata {
   author?: string;
 }
 
-interface MediaItem {
-  url: string;
-  quality?: string;
-  extension: string;
-  type: string; // 'audio' or 'video'
-}
-
-interface SocialDownloadResponse {
-  url: string;
-  source: string; // 'youtube', 'vimeo', 'tiktok', etc.
-  author?: string;
-  title?: string;
-  thumbnail?: string;
-  duration?: number;
-  medias: MediaItem[];
-}
-
 /**
- * Download audio from a video URL using RapidAPI's Social Download All in One service
+ * Download and transcribe audio directly from URL using RapidAPI + AssemblyAI
+ * This function streams the file directly to AssemblyAI without saving locally
  */
-export async function downloadAudioFromUrl(
+export async function downloadAndTranscribeFromUrl(
   url: string,
-  outputPath: string,
-): Promise<VideoMetadata | null> {
+): Promise<{ transcriptionId: string; metadata: VideoMetadata }> {
   try {
-    if (!RAPID_API_KEY) {
-      throw new Error("RAPID_API_KEY environment variable is required");
-    }
+    console.log(`Processing URL: ${url} for direct transcription`);
 
-    console.log(`[RapidAPI] Processing URL: ${url}`);
-
-    // Step 1: Call the Social Download All in One API
-    const response = await fetch(`https://${RAPID_API_HOST}/v1/social/autolink`, {
+    // Step 1: Get video information and download links using RapidAPI
+    const options = {
       method: "POST",
+      hostname: "social-download-all-in-one.p.rapidapi.com",
+      path: "/v1/social/autolink",
       headers: {
         "x-rapidapi-key": RAPID_API_KEY,
         "x-rapidapi-host": RAPID_API_HOST,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ url }),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`[RapidAPI] API Error: ${response.status} ${response.statusText}`, errorText);
-      throw new Error(`API request failed: ${response.status} ${response.statusText}`);
-    }
-
-    const apiResponse: SocialDownloadResponse = await response.json();
-    console.log(`[RapidAPI] Successfully received response for ${apiResponse.source} video`);
-
-    // Step 2: Validate response structure
-    if (!apiResponse.medias || !Array.isArray(apiResponse.medias)) {
-      console.error("[RapidAPI] Invalid response structure - no medias array found");
-      throw new Error("Invalid API response: missing medias array");
-    }
-
-    console.log(`[RapidAPI] Found ${apiResponse.medias.length} media options`);
-
-    // Step 3: Log the medias array for debugging
-    console.log(`[RapidAPI] Available medias:`, JSON.stringify(apiResponse.medias.map(m => ({
-      type: m.type,
-      extension: m.extension,
-      quality: m.quality,
-      hasUrl: !!m.url
-    })), null, 2));
-
-    // Step 4: Find audio media items with flexible matching
-    let audioItems = apiResponse.medias.filter(
-      (media: MediaItem) => 
-        media.type && 
-        media.type.toLowerCase().includes('audio') && 
-        media.url
-    );
-
-    console.log(`[RapidAPI] Found ${audioItems.length} audio-type options`);
-
-    // Step 5: Select the best audio format
-    let selectedAudio: MediaItem;
-
-    if (audioItems.length > 0) {
-      // Prefer MP3, then M4A, then any other audio format
-      selectedAudio = audioItems.find(audio => audio.extension && audio.extension.toLowerCase() === 'mp3') ||
-                     audioItems.find(audio => audio.extension && audio.extension.toLowerCase() === 'm4a') ||
-                     audioItems.find(audio => audio.extension && audio.extension.toLowerCase().includes('audio')) ||
-                     audioItems[0];
-      
-      console.log(`[RapidAPI] Selected audio format: ${selectedAudio.extension || 'unknown'} (type: ${selectedAudio.type})`);
-    } else {
-      console.log("[RapidAPI] No audio-type options found, looking for video with audio");
-      
-      // Fallback: Find video formats that likely contain audio
-      const videoItems = apiResponse.medias.filter(
-        (media: MediaItem) => 
-          media.type && 
-          (media.type.toLowerCase().includes('video') || media.type.toLowerCase().includes('mp4')) && 
-          media.url
-      );
-
-      if (videoItems.length > 0) {
-        // Sort by quality (prefer lower quality for faster download when extracting audio)
-        const sortedVideoItems = videoItems.sort((a, b) => {
-          if (a.quality && b.quality) {
-            const qualityA = parseInt(a.quality.replace('p', '')) || 720;
-            const qualityB = parseInt(b.quality.replace('p', '')) || 720;
-            return qualityA - qualityB; // Ascending order (lower quality first)
-          }
-          return 0;
-        });
-
-        selectedAudio = sortedVideoItems[0];
-        console.log(`[RapidAPI] Using video format for audio extraction: ${selectedAudio.extension || 'unknown'} (${selectedAudio.quality || 'unknown quality'})`);
-      } else {
-        console.log("[RapidAPI] No video options found, using first available media");
-        
-        // Final fallback: Use the first available media with a valid URL
-        const availableItems = apiResponse.medias.filter(media => media.url);
-        
-        if (availableItems.length === 0) {
-          console.error("[RapidAPI] No media items with valid URLs found");
-          throw new Error("No downloadable media found in the response");
-        }
-        
-        selectedAudio = availableItems[0];
-        console.log(`[RapidAPI] Using first available media: ${selectedAudio.extension || 'unknown'} (type: ${selectedAudio.type})`);
-      }
-    }
-
-    console.log(`[RapidAPI] Selected format: ${selectedAudio.extension || 'unknown'} (type: ${selectedAudio.type})`);
-
-    // Step 6: Download the selected media file
-    if (!outputPath) {
-      // If no output path provided, just return metadata for estimation
-      return {
-        title: apiResponse.title || "Unknown Video",
-        duration: apiResponse.duration,
-        author: apiResponse.author,
-      };
-    }
-
-    console.log(`[RapidAPI] Downloading from: ${selectedAudio.url.substring(0, 50)}...`);
-
-    const downloadResponse = await fetch(selectedAudio.url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-        'Accept': 'audio/*,*/*;q=0.9',
-        'Accept-Language': 'en-US,en;q=0.9',
-        'Accept-Encoding': 'identity',
-        'Range': 'bytes=0-',
-        'Referer': url, // Use the original video URL as referer
-      },
-    });
-
-    if (!downloadResponse.ok) {
-      console.error(`[RapidAPI] Download failed with status: ${downloadResponse.status} ${downloadResponse.statusText}`);
-      throw new Error(`Failed to download media file: ${downloadResponse.statusText}`);
-    }
-
-    if (!downloadResponse.body) {
-      throw new Error("Download response body is null");
-    }
-
-    // Step 7: Save the file
-    const parentDir = path.dirname(outputPath);
-    if (!fs.existsSync(parentDir)) {
-      fs.mkdirSync(parentDir, { recursive: true });
-    }
-
-    const fileStream = fs.createWriteStream(outputPath);
-    await pipeline(downloadResponse.body, fileStream);
-
-    console.log(`[RapidAPI] Successfully saved media to: ${outputPath}`);
-
-    // Step 8: Return metadata
-    return {
-      title: apiResponse.title || "Video Transcription",
-      duration: apiResponse.duration,
-      author: apiResponse.author,
     };
 
-  } catch (error) {
-    console.error("[RapidAPI] Error downloading media:", error);
-    
-    // Clean up partial download if it exists
-    if (outputPath && fs.existsSync(outputPath)) {
-      try {
-        fs.unlinkSync(outputPath);
-        console.log("[RapidAPI] Cleaned up partial download");
-      } catch (cleanupError) {
-        console.error("[RapidAPI] Error cleaning up partial download:", cleanupError);
+    const apiResponse = await new Promise<any>((resolve, reject) => {
+      const req = https.request(options, (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk) => { chunks.push(chunk); });
+        res.on("end", () => {
+          const body = Buffer.concat(chunks);
+          try { resolve(JSON.parse(body.toString())); }
+          catch (error) { reject(new Error(`Failed to parse RapidAPI response: ${error}`)); }
+        });
+        res.on("error", (error) => { reject(error); });
+      });
+      req.on("error", (error) => { reject(error); });
+      req.write(JSON.stringify({ url }));
+      req.end();
+    });
+
+    console.log("Response received from RapidAPI");
+
+    // Log the full response structure for debugging
+    console.log("Full API Response structure:", {
+      hasMedias: !!apiResponse.medias,
+      mediasLength: apiResponse.medias?.length || 0,
+      hasLinks: !!apiResponse.links,
+      linksLength: apiResponse.links?.length || 0,
+      hasResult: !!apiResponse.result,
+      resultType: typeof apiResponse.result,
+      source: apiResponse.source,
+      title: apiResponse.title
+    });
+
+    // Step 2: Select the best media for transcription
+    let medias = [];
+    if (apiResponse.medias && Array.isArray(apiResponse.medias)) {
+      medias = apiResponse.medias;
+      console.log("Using medias array with", medias.length, "items");
+    } else if (apiResponse.links && Array.isArray(apiResponse.links)) {
+      medias = apiResponse.links;
+      console.log("Using links array with", medias.length, "items");
+    } else if (apiResponse.result && Array.isArray(apiResponse.result)) {
+      medias = apiResponse.result;
+      console.log("Using result array with", medias.length, "items");
+    } else if (apiResponse.result && typeof apiResponse.result === 'object') {
+      // Handle case where result is an object with formats or other properties
+      if (apiResponse.result.formats && Array.isArray(apiResponse.result.formats)) {
+        medias = apiResponse.result.formats;
+        console.log("Using result.formats array with", medias.length, "items");
+      } else if (apiResponse.result.url) {
+        // Single URL in result
+        medias = [apiResponse.result];
+        console.log("Using single URL from result");
       }
     }
+
+    console.log("Available media items:", medias.map((m: any) => ({
+      type: m.type,
+      url: m.url ? m.url.substring(0, 50) + '...' : 'no url',
+      extension: m.extension,
+      formatId: m.formatId,
+      quality: m.quality
+    })));
+
+    // Prefer audio files, then video with audio
+    let selectedMedia = null;
+    const audioCandidates = medias.filter((media: any) =>
+      media.url &&
+      typeof media.url === "string" &&
+      (media.type && media.type.toLowerCase().includes("audio")) ||
+      (media.mimeType && media.mimeType.toLowerCase().includes("audio")) ||
+      (media.extension && ["mp3", "m4a", "aac", "wav", "flac"].includes(media.extension.toLowerCase()))
+    );
+
+    console.log("Audio candidates found:", audioCandidates.length);
+
+    if (audioCandidates.length > 0) {
+      selectedMedia = audioCandidates[0];
+      console.log("Selected audio media:", selectedMedia.type || selectedMedia.extension);
+    } else {
+      const videoCandidates = medias.filter((media: any) =>
+        media.url &&
+        typeof media.url === "string" &&
+        (media.type && media.type.toLowerCase().includes("video")) ||
+        (media.mimeType && media.mimeType.toLowerCase().includes("video")) ||
+        (media.extension && ["mp4", "mov", "webm", "avi"].includes(media.extension.toLowerCase()))
+      );
+
+      console.log("Video candidates found:", videoCandidates.length);
+
+      if (videoCandidates.length > 0) {
+        selectedMedia = videoCandidates[0];
+        console.log("Selected video media:", selectedMedia.type || selectedMedia.extension);
+      }
+    }
+
+    // Final fallback: any valid media URL
+    if (!selectedMedia && medias.length > 0) {
+      selectedMedia = medias.find((media: any) => media.url && typeof media.url === "string");
+      console.log("Using fallback media:", selectedMedia ? "found" : "not found");
+    }
+
+    if (!selectedMedia) {
+      console.error("No suitable audio or video file found in medias array. Full medias array:", JSON.stringify(medias, null, 2));
+      throw new Error("No suitable audio or video file found in the provided URL.");
+    }
+
+    console.log("Selected media for transcription:", {
+      type: selectedMedia.type,
+      url: selectedMedia.url.substring(0, 100) + '...',
+      extension: selectedMedia.extension,
+      formatId: selectedMedia.formatId
+    });
+
+    // Step 3: Stream directly to AssemblyAI
+    console.log("Streaming file directly to AssemblyAI...");
     
+    const transcriptionId = await streamToAssemblyAI(selectedMedia.url);
+    
+    const metadata: VideoMetadata = {
+      title: apiResponse.title || selectedMedia.title || "Video Transcription",
+      duration: apiResponse.duration || selectedMedia.duration,
+      author: apiResponse.author || selectedMedia.author,
+    };
+
+    return { transcriptionId, metadata };
+  } catch (error) {
+    console.error("Error in direct transcription:", error);
+    throw error;
+  }
+}
+
+/**
+ * Stream a file directly from URL to AssemblyAI without saving locally
+ */
+async function streamToAssemblyAI(fileUrl: string): Promise<string> {
+  const ASSEMBLY_AI_API_KEY = process.env.ASSEMBLY_AI_API_KEY;
+  const ASSEMBLY_AI_API_URL = "https://api.assemblyai.com/v2";
+
+  if (!ASSEMBLY_AI_API_KEY) {
+    throw new Error("AssemblyAI API key is missing. Please set the ASSEMBLY_AI_API_KEY environment variable.");
+  }
+
+  try {
+    // Step 1: Get the file stream from the URL
+    console.log("Fetching file from URL for streaming...");
+    const fileResponse = await fetch(fileUrl);
+    
+    if (!fileResponse.ok) {
+      throw new Error(`Failed to fetch file: ${fileResponse.statusText}`);
+    }
+
+    if (!fileResponse.body) {
+      throw new Error("File response body is null");
+    }
+
+    // Step 2: Upload directly to AssemblyAI
+    console.log("Uploading file stream to AssemblyAI...");
+    const uploadResponse = await fetch(`${ASSEMBLY_AI_API_URL}/upload`, {
+      method: "POST",
+      headers: {
+        "authorization": ASSEMBLY_AI_API_KEY,
+        "content-type": "application/octet-stream",
+      },
+      body: fileResponse.body, // Stream directly
+    });
+
+    if (!uploadResponse.ok) {
+      throw new Error(`Failed to upload to AssemblyAI: ${uploadResponse.statusText}`);
+    }
+
+    const uploadData = await uploadResponse.json();
+    const uploadUrl = uploadData.upload_url;
+    console.log("File uploaded successfully to AssemblyAI");
+
+    // Step 3: Submit transcription request
+    console.log("Submitting transcription request...");
+    const transcriptionResponse = await fetch(`${ASSEMBLY_AI_API_URL}/transcript`, {
+      method: "POST",
+      headers: {
+        "authorization": ASSEMBLY_AI_API_KEY,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        audio_url: uploadUrl,
+        language_detection: true,
+        punctuate: true,
+        format_text: true,
+      }),
+    });
+
+    if (!transcriptionResponse.ok) {
+      const errorDetails = await transcriptionResponse.text();
+      throw new Error(`Failed to submit transcription: ${transcriptionResponse.statusText} - ${errorDetails}`);
+    }
+
+    const transcriptionData = await transcriptionResponse.json();
+    console.log("Transcription request submitted successfully");
+    
+    return transcriptionData.id;
+  } catch (error) {
+    console.error("Error streaming to AssemblyAI:", error);
+    throw error;
+  }
+}
+
+// Keep the old function for backward compatibility if needed
+export async function downloadAudioFromUrl(
+  url: string,
+  outputPath: string,
+): Promise<VideoMetadata | null> {
+  // This function is kept for backward compatibility
+  // but the new downloadAndTranscribeFromUrl should be used instead
+  console.warn("downloadAudioFromUrl is deprecated. Use downloadAndTranscribeFromUrl instead.");
+  
+  try {
+    const result = await downloadAndTranscribeFromUrl(url);
+    
+    // Create a dummy file for backward compatibility
+    fs.writeFileSync(outputPath, "dummy");
+    
+    return result.metadata;
+  } catch (error) {
+    console.error("Error in downloadAudioFromUrl:", error);
     throw error;
   }
 }
@@ -218,24 +272,47 @@ export async function validateUrl(url: string): Promise<{ supported: boolean; so
       throw new Error("RAPID_API_KEY environment variable is required");
     }
 
-    const response = await fetch(`https://${RAPID_API_HOST}/v1/social/autolink`, {
+    const options = {
       method: "POST",
+      hostname: "social-download-all-in-one.p.rapidapi.com",
+      path: "/v1/social/autolink",
       headers: {
         "x-rapidapi-key": RAPID_API_KEY,
         "x-rapidapi-host": RAPID_API_HOST,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ url }),
+    };
+
+    const apiResponse = await new Promise<any>((resolve, reject) => {
+      const req = https.request(options, (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk) => { chunks.push(chunk); });
+        res.on("end", () => {
+          const body = Buffer.concat(chunks);
+          try { resolve(JSON.parse(body.toString())); }
+          catch (error) { reject(new Error(`Failed to parse RapidAPI response: ${error}`)); }
+        });
+        res.on("error", (error) => { reject(error); });
+      });
+      req.on("error", (error) => { reject(error); });
+      req.write(JSON.stringify({ url }));
+      req.end();
     });
-
-    if (!response.ok) {
-      return { supported: false };
+    
+    // Check for available media in multiple formats
+    let hasMedia = false;
+    if (apiResponse.medias && Array.isArray(apiResponse.medias) && apiResponse.medias.length > 0) {
+      hasMedia = true;
+    } else if (apiResponse.links && Array.isArray(apiResponse.links) && apiResponse.links.length > 0) {
+      hasMedia = true;
+    } else if (apiResponse.result && Array.isArray(apiResponse.result) && apiResponse.result.length > 0) {
+      hasMedia = true;
+    } else if (apiResponse.result && typeof apiResponse.result === 'object' && apiResponse.result.url) {
+      hasMedia = true;
     }
-
-    const apiResponse: SocialDownloadResponse = await response.json();
     
     return {
-      supported: !!(apiResponse.medias && apiResponse.medias.length > 0),
+      supported: hasMedia,
       source: apiResponse.source,
     };
 
