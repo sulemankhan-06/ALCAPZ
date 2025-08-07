@@ -109,7 +109,7 @@ export default function BatchUploader() {
           : f
       ));
 
-      const response = await fetch('/api/transcribe/file', {
+      const response = await fetch('/api/upload', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${await firebaseUser?.getIdToken()}`,

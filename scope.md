@@ -126,19 +126,12 @@ Transform the existing transcription app into a commercial platform with payment
 - [ ] **Financial Analytics**:
   - Daily/weekly/monthly revenue reports
   - Credit purchase patterns
-  - Payment method preferences (Stripe vs PayPal)
   - Transaction failure analysis
 - [ ] **System Analytics**:
   - Total transcription minutes processed
   - Average processing time per minute
   - Popular video sources and formats
   - System resource usage
-
-#### 5.3 Administrative Tools
-- [ ] Bulk credit operations
-- [ ] User communication tools (notifications)
-- [ ] System health monitoring
-- [ ] Data export capabilities for compliance
 
 ### **Phase 6: Security & Compliance (Days 11-12)**
 
