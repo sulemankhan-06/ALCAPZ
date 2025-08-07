@@ -154,9 +154,19 @@ export async function downloadAudioFromUrl(
 
     console.log(`[RapidAPI] Downloading from: ${selectedAudio.url.substring(0, 50)}...`);
 
-    const downloadResponse = await fetch(selectedAudio.url);
+    const downloadResponse = await fetch(selectedAudio.url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+        'Accept': 'audio/*,*/*;q=0.9',
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Accept-Encoding': 'identity',
+        'Range': 'bytes=0-',
+        'Referer': url, // Use the original video URL as referer
+      },
+    });
 
     if (!downloadResponse.ok) {
+      console.error(`[RapidAPI] Download failed with status: ${downloadResponse.status} ${downloadResponse.statusText}`);
       throw new Error(`Failed to download media file: ${downloadResponse.statusText}`);
     }
 
